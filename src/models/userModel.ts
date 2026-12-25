@@ -7,12 +7,13 @@ export interface IUser extends Document {
   isVerified: boolean;
   verifyToken?: string;
   verifyTokenExpiry?: Date;
-  forgotPasswordToken?: String,
-  forgotPasswordTokenExpiry?: Date,
+  forgotPasswordToken?: string;
+  forgotPasswordTokenExpiry?: Date;
 
   // Profile details (completed/edited after verification & login)
   firstName?: string;
   lastName?: string;
+  description?: string;
   dob?: Date;
   phoneNumber?: string;
   githubLink?: string;
@@ -53,6 +54,7 @@ const UserSchema = new Schema<IUser>(
 
     firstName: { type: String, trim: true, default: "" },
     lastName: { type: String, trim: true, default: "" },
+    description: { type: String, trim: true, default: "" },
     dob: { type: Date },
     phoneNumber: { type: String, trim: true, default: "" },
     githubLink: { type: String, trim: true, default: "" },

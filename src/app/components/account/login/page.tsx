@@ -75,10 +75,13 @@ export default function LoginPage() {
 
       sessionStorage.removeItem("pendingVerifyEmail");
 
-      const userId: string | undefined = response.data?.user?.id;
+      const username: string | undefined = response.data?.user?.username;
       setSuccessMessage(response.data?.message || "Login successful.");
 
-      const destination = userId ? `/user/${userId}` : ROUTES.tour;
+      const destination = username
+        ? `/components/explore/public-view/${encodeURIComponent(username)}/form`
+        : ROUTES.tour;
+
       setTimeout(() => {
         router.push(destination);
       }, 600);
@@ -156,7 +159,7 @@ export default function LoginPage() {
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-500 text-xs font-black text-slate-950">
             PP
           </span>
-          <span>PortfolioPlatform</span>
+          <span>basecampDev</span>
         </Link>
 
         <div className="flex items-center gap-3 text-sm">
