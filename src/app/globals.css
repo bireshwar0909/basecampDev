@@ -24,3 +24,45 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@keyframes ppFloat {
+  0%,
+  100% {
+    margin-top: 0px;
+  }
+  50% {
+    margin-top: -16px;
+  }
+}
+
+@keyframes ppBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ppPop {
+  0%,
+  100% {
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+}
+
+.pp-float {
+  animation: ppFloat 5s ease-in-out infinite;
+}
+
+.pp-bounce {
+  animation: ppBounce 2.2s ease-in-out infinite;
+}
+
+.pp-pop {
+  animation: ppPop 2s ease-in-out infinite;
+}
