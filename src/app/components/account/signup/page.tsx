@@ -175,7 +175,7 @@ export default function SignupPage() {
           className="flex items-center gap-2 font-bold tracking-tight text-white transition-opacity hover:opacity-90"
         >
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-500 text-xs font-black text-slate-950">
-            PP
+            BD
           </span>
           <span>BasecampDev</span>
         </Link>
@@ -191,7 +191,7 @@ export default function SignupPage() {
             href={ROUTES.login}
             className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
           >
-            Visiting again? Log yourself in
+            Log In
           </Link>
         </div>
       </header>
@@ -336,16 +336,6 @@ export default function SignupPage() {
               {submitting ? "Creating Account..." : "Create Account"}
             </button>
           </form>
-
-          <div className="mt-6 flex items-center justify-between border-t border-slate-800/80 pt-5 text-xs text-slate-400">
-            <span>Visiting again?</span>
-            <Link
-              href={ROUTES.login}
-              className="font-semibold text-cyan-300 hover:text-cyan-200"
-            >
-              Log yourself in →
-            </Link>
-          </div>
         </div>
       </main>
     </div>

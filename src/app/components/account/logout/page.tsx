@@ -175,13 +175,6 @@ export default function LogoutPage() {
           </span>
           <span>basecampDev</span>
         </Link>
-
-        <Link
-          href={ROUTES.login}
-          className="rounded-lg border border-slate-700 bg-slate-900/80 px-3.5 py-1.5 text-sm font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
-        >
-          Login
-        </Link>
       </header>
 
       {/* Center Confirmation Card */}

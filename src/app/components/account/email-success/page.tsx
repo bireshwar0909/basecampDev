@@ -151,13 +151,6 @@ export default function EmailVerifiedPage() {
           </span>
           <span>basecampDev</span>
         </Link>
-
-        <Link
-          href={ROUTES.login}
-          className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 text-sm font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
-        >
-          Log In
-        </Link>
       </header>
 
       {/* Main Card */}

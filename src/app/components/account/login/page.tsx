@@ -79,7 +79,7 @@ export default function LoginPage() {
       setSuccessMessage(response.data?.message || "Login successful.");
 
       const destination = username
-        ? `/components/explore/public-view/${encodeURIComponent(username)}/form`
+        ? `/components/explore/public-view/${encodeURIComponent(username)}/view`
         : ROUTES.tour;
 
       setTimeout(() => {
@@ -157,7 +157,7 @@ export default function LoginPage() {
           className="flex items-center gap-2 font-bold tracking-tight text-white transition-opacity hover:opacity-90"
         >
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-500 text-xs font-black text-slate-950">
-            PP
+            BD
           </span>
           <span>basecampDev</span>
         </Link>

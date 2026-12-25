@@ -136,7 +136,7 @@ function ProfileFormContent() {
       setSuccess(res.data?.message || "Profile details saved successfully.");
 
       setTimeout(() => {
-        router.push("/components/explore/showprofiles");
+        router.push("/components/explore/public-view/[username]/view".replace("[username]", encodeURIComponent(username)));
       }, 900);
     } catch (err) {
       if (axios.isAxiosError(err)) {

@@ -216,9 +216,9 @@ export default function ShowAllProfilesPage() {
           className="flex items-center gap-2 font-bold tracking-tight text-white transition-opacity hover:opacity-90"
         >
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-500 text-xs font-black text-slate-950">
-            PP
+            BD
           </span>
-          <span>PortfolioPlatform</span>
+          <span>basecampDev</span>
         </Link>
 
         <div className="flex items-center gap-3 text-sm">
@@ -229,6 +229,13 @@ export default function ShowAllProfilesPage() {
             Spotlight
           </Link>
           <Link
+            href={ROUTES.signup}
+            className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
+          >
+            Sign Up
+          </Link>
+
+                    <Link
             href={ROUTES.login}
             className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
           >

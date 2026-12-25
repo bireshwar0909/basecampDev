@@ -79,11 +79,6 @@ export default function ResetPasswordPage() {
         token,
         password,
       });
-
-      setResetSuccess(true);
-      setTimeout(() => {
-        router.push(ROUTES.login);
-      }, 1500);
     } catch (err) {
       if (axios.isAxiosError(err)) {
         setError(
@@ -163,13 +158,6 @@ export default function ResetPasswordPage() {
           </span>
           <span>basecampDev</span>
         </Link>
-
-        <Link
-          href={ROUTES.login}
-          className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 text-sm font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
-        >
-          Log In
-        </Link>
       </header>
 
       {/* Main Card */}
@@ -183,13 +171,13 @@ export default function ResetPasswordPage() {
               Password Reset
             </h1>
             <p className="mt-3 text-sm text-slate-300">
-              Your password has been updated. Redirecting you to Log In...
+              Your password has been updated!
             </p>
             <Link
               href={ROUTES.login}
               className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-6 py-3.5 text-sm font-bold text-slate-950"
             >
-              Go to Log In
+              Log In
             </Link>
           </div>
         ) : (
