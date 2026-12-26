@@ -352,7 +352,7 @@ export default function ShowProfilesPage() {
               href={ROUTES.login}
               className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900/80 px-5 py-3 text-sm font-semibold text-slate-200 backdrop-blur-md transition-colors hover:border-cyan-400/60 hover:text-white"
             >
-              Visiting again? Log In.
+              Log In.
             </Link>
           </div>
         </section>
