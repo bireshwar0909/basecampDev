@@ -2,17 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { connect } from "@/dbConfig/dbConfig";
 import { User } from "@/models/userModel";
 
-type RouteContext = {
-  params: Promise<{ id: string }>;
-};
-
 const PUBLIC_USER_FIELDS =
   "_id username isVerified firstName lastName dob githubLink linkedinLink createdAt";
 
-export async function GET(req: NextRequest, context: RouteContext) {
+export async function GET(req: NextRequest) {
   try {
-    // Kept for Next.js App Router dynamic segment compatibility
-    await context.params;
     await connect();
 
     const { searchParams } = new URL(req.url);
@@ -49,7 +43,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
       { status: 200 }
     );
   } catch (error) {
-    console.error("GET public-view users error:", error);
+    console.error("GET /api/explore/show-all-profiles error:", error);
     return NextResponse.json(
       { error: "Failed to fetch users." },
       { status: 500 }
