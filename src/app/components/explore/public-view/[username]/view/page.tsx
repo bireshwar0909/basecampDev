@@ -638,9 +638,9 @@ function PublicProfileViewContent() {
                         target="_blank"
                         rel="noreferrer"
                         aria-label="View Resume"
-                        className="whitespace-nowrap text-xs font-semibold text-cyan-300 hover:underline"
+                        className="whitespace-nowrap text-xs font-semibold text-cyan-300 hover:animate-pulse sm:text-[13.3px]"
                       >
-                        {profile.resumeFileName || profile.resumeTitle || "Resume"} ↗
+                        {"View " +(profile.resumeTitle || "Resume")}
                       </a>
                     ) : (
                       <span className="whitespace-nowrap text-xs text-slate-500">
