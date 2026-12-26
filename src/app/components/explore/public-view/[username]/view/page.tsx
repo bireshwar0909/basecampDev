@@ -904,10 +904,10 @@ function PublicProfileViewContent() {
       {/* Fixed bottom Visit Home CTA */}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
         <Link
-          href="/components/explore/main"
+          href="/components/explore/showprofiles"
           className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/95 px-6 py-3 text-sm font-semibold text-slate-200 shadow-2xl shadow-black/70 backdrop-blur-xl transition-all hover:scale-[1.03] hover:border-cyan-400/60 hover:text-cyan-200 active:scale-[0.98]"
         >
-          <span>← Visit Home</span>
+          <span>Visit Home</span>
         </Link>
       </div>
     </>
