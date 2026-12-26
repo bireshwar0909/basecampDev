@@ -352,7 +352,7 @@ function AddCertificatesContent() {
               htmlFor="certificateFile"
               className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
             >
-              Certificate File (PDF or Image, max 5 MB)
+              Certificate File (Image, max 5 MB)
             </label>
             <div className="rounded-2xl border border-dashed border-slate-700 bg-[#050811]/80 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">

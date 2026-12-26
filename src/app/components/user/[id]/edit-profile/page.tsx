@@ -38,6 +38,15 @@ const FLOATING_ICONS = [
   { label: "API", bottom: "16%", right: "18%", delay: "0.9s", duration: "5.0s", color: "text-pink-300/70 border-pink-400/20 bg-pink-500/5" },
 ];
 
+const ALLOWED_PHOTO_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
 function formatDateForInput(raw?: string | Date | null): string {
   if (!raw) return "";
   const date = new Date(raw);
@@ -50,25 +59,51 @@ function isExternalUrl(url?: string): boolean {
   return /^https?:\/\//i.test(url.trim());
 }
 
+function getInitials(firstName: string, lastName: string, username: string): string {
+  const full = [firstName, lastName].map((s) => s.trim()).filter(Boolean).join(" ");
+  const source = full || username || "U";
+  return source
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}
+
 function EditProfileContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const id = params?.id ?? "";
 
   const [form, setForm] = useState<ProfileFormData>(INITIAL_FORM);
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
+
+  // Profile photo state
+  const [photoUrl, setPhotoUrl] = useState<string>("");
+  const [photoImgError, setPhotoImgError] = useState<boolean>(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState<boolean>(false);
+  const [removingPhoto, setRemovingPhoto] = useState<boolean>(false);
+  const [photoStatus, setPhotoStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // Resume state
   const [existingResumeUrl, setExistingResumeUrl] = useState<string>("");
   const [existingResumeFileName, setExistingResumeFileName] = useState<string>("");
   const [removeResume, setRemoveResume] = useState<boolean>(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const apiUrl = `/api/user/${encodeURIComponent(id)}/edit-profile`;
+  const photoApiUrl = `/api/user/${encodeURIComponent(id)}/profile-photo`;
 
   const loadProfile = useCallback(async () => {
     if (!id) {
@@ -91,6 +126,8 @@ function EditProfileContent() {
         setExistingResumeUrl(savedResumeUrl);
         setExistingResumeFileName(user.resumeFileName || "");
         setRemoveResume(false);
+        setPhotoImgError(false);
+        setPhotoUrl(`${photoApiUrl}?v=${Date.now()}`);
         setForm({
           firstName: user.firstName || "",
           lastName: user.lastName || "",
@@ -100,7 +137,6 @@ function EditProfileContent() {
           githubLink: user.githubLink || "",
           linkedinLink: user.linkedinLink || "",
           resumeTitle: user.resumeTitle || "",
-          // Keep the link input empty for uploaded files (/uploads/...)
           resumeUrl: isExternalUrl(savedResumeUrl) ? savedResumeUrl : "",
         });
       }
@@ -125,11 +161,104 @@ function EditProfileContent() {
     } finally {
       setLoading(false);
     }
-  }, [apiUrl, id]);
+  }, [apiUrl, id, photoApiUrl]);
 
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setPhotoStatus(null);
+
+    if (file.size > MAX_PHOTO_SIZE_BYTES) {
+      setPhotoStatus({
+        type: "error",
+        text: "Profile photo must be 5 MB or smaller.",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    const normalizedType =
+      file.type === "image/jpg" ? "image/jpeg" : file.type.toLowerCase();
+    if (!ALLOWED_PHOTO_TYPES.has(normalizedType)) {
+      setPhotoStatus({
+        type: "error",
+        text: "Only JPEG, PNG, WebP, or GIF images are allowed.",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+
+      const res = await axios.post(photoApiUrl, formData, {
+        withCredentials: true,
+      });
+
+      setPhotoImgError(false);
+      setPhotoUrl(res.data?.photoUrl || `${photoApiUrl}?v=${Date.now()}`);
+      setPhotoStatus({
+        type: "success",
+        text: res.data?.message || "Profile photo updated.",
+      });
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        setPhotoStatus({
+          type: "error",
+          text:
+            err.response?.data?.error ||
+            "Could not upload profile photo. Please try again.",
+        });
+      } else {
+        setPhotoStatus({
+          type: "error",
+          text: "An unexpected error occurred while uploading your photo.",
+        });
+      }
+    } finally {
+      setUploadingPhoto(false);
+      if (photoInputRef.current) {
+        photoInputRef.current.value = "";
+      }
+    }
+  }
+
+  async function handlePhotoRemove() {
+    setPhotoStatus(null);
+    setRemovingPhoto(true);
+    try {
+      await axios.delete(photoApiUrl, { withCredentials: true });
+      setPhotoUrl("");
+      setPhotoImgError(true);
+      setPhotoStatus({
+        type: "success",
+        text: "Profile photo removed.",
+      });
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        setPhotoStatus({
+          type: "error",
+          text:
+            err.response?.data?.error ||
+            "Could not remove profile photo. Please try again.",
+        });
+      } else {
+        setPhotoStatus({
+          type: "error",
+          text: "An unexpected error occurred while removing your photo.",
+        });
+      }
+    } finally {
+      setRemovingPhoto(false);
+    }
+  }
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -242,7 +371,6 @@ function EditProfileContent() {
           linkedinLink: form.linkedinLink.trim(),
         };
 
-        // Only touch the Resume model if the user explicitly removed it or entered a link
         if (removeResume) {
           payload.resumeUrl = "";
         } else if (trimmedResumeUrl) {
@@ -291,6 +419,8 @@ function EditProfileContent() {
     }
   }
 
+  const hasVisiblePhoto = Boolean(photoUrl) && !photoImgError;
+
   return (
     <div className="rounded-3xl border border-slate-800 bg-slate-900/85 p-7 shadow-2xl shadow-black/60 backdrop-blur-xl sm:p-10">
       {/* Header */}
@@ -303,7 +433,7 @@ function EditProfileContent() {
             Edit Profile
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            Update your personal details, description, social links, and resume.
+            Update your profile photo, personal details, description, social links, and resume.
             {email && (
               <span className="mt-1 block font-mono text-xs text-slate-500">
                 Signed in as {email}
@@ -332,6 +462,83 @@ function EditProfileContent() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Profile Photo Section */}
+          <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#050811]/70 p-5">
+            <div className="flex flex-wrap items-center gap-5">
+              {/* Avatar Preview */}
+              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700/80 bg-gradient-to-br from-cyan-400 to-indigo-500 font-mono text-2xl font-black text-slate-950 shadow-lg shadow-cyan-500/15">
+                {hasVisiblePhoto ? (
+                  <img
+                    src={photoUrl}
+                    alt={`${form.firstName || username || "User"} profile photo`}
+                    onError={() => setPhotoImgError(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span>{getInitials(form.firstName, form.lastName, username)}</span>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <h2 className="font-mono text-xs uppercase tracking-wider text-cyan-300">
+                    Profile Photo
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    JPEG, PNG, WebP, or GIF (max 5 MB). Saves immediately when selected.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label
+                    htmlFor="profilePhotoInput"
+                    className={`cursor-pointer rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/25 ${
+                      uploadingPhoto ? "pointer-events-none opacity-60" : ""
+                    }`}
+                  >
+                    {uploadingPhoto
+                      ? "Uploading..."
+                      : hasVisiblePhoto
+                        ? "Change Photo"
+                        : "Upload Photo"}
+                  </label>
+                  <input
+                    ref={photoInputRef}
+                    id="profilePhotoInput"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handlePhotoUpload}
+                    disabled={uploadingPhoto || removingPhoto}
+                    className="hidden"
+                  />
+
+                  {hasVisiblePhoto && (
+                    <button
+                      type="button"
+                      onClick={handlePhotoRemove}
+                      disabled={removingPhoto || uploadingPhoto}
+                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-60"
+                    >
+                      {removingPhoto ? "Removing..." : "Remove Photo"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {photoStatus && (
+              <div
+                className={`rounded-xl border px-3.5 py-2 text-xs ${
+                  photoStatus.type === "success"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                }`}
+              >
+                {photoStatus.text}
+              </div>
+            )}
+          </div>
+
           {/* First Name & Last Name */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -491,7 +698,6 @@ function EditProfileContent() {
               )}
             </div>
 
-            {/* Current Resume Indicator */}
             {existingResumeUrl && !resumeFile && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
                 <div className="min-w-0">
@@ -513,7 +719,6 @@ function EditProfileContent() {
               </div>
             )}
 
-            {/* Selected File Preview */}
             {resumeFile && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
                 <div className="min-w-0">

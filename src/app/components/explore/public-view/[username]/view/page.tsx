@@ -21,6 +21,7 @@ interface UserProfile {
   resumeUrl?: string;
   resumeTitle?: string;
   resumeFileName?: string;
+  photoUpdatedAt?: string | Date | null;
   createdAt?: string;
 }
 
@@ -60,11 +61,15 @@ interface ExperienceItem {
 interface FeedbackItem {
   _id?: string;
   id?: string;
+  targetUserId?: string;
   senderName: string;
   isAnonymous: boolean;
   message: string;
+  rating?: number;
   createdAt?: string;
 }
+
+const MAX_FEEDBACK_LENGTH = 1000;
 
 const FLOATING_ICONS = [
   { label: "</>", top: "14%", left: "6%", delay: "0s", duration: "4.5s", color: "text-cyan-300/70 border-cyan-400/20 bg-cyan-500/5" },
@@ -114,6 +119,29 @@ function ensureUrl(url?: string): string {
     : `https://${trimmed}`;
 }
 
+function normalizeFeedbackItem(
+  raw: Partial<FeedbackItem> | null | undefined,
+  fallback?: FeedbackItem
+): FeedbackItem | null {
+  if (!raw && !fallback) return null;
+  const source = raw ?? fallback!;
+  const trimmedName = (source.senderName || "").trim();
+  const isAnonymous =
+    typeof source.isAnonymous === "boolean"
+      ? source.isAnonymous
+      : !trimmedName || trimmedName.toLowerCase() === "anonymous";
+
+  return {
+    _id: source._id || source.id || fallback?._id,
+    id: source.id || source._id || fallback?.id,
+    targetUserId: source.targetUserId || fallback?.targetUserId,
+    senderName: isAnonymous ? "Anonymous" : trimmedName,
+    isAnonymous,
+    message: (source.message || fallback?.message || "").trim(),
+    createdAt: source.createdAt || fallback?.createdAt || new Date().toISOString(),
+  };
+}
+
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -135,6 +163,8 @@ function PublicProfileViewContent() {
   const username = decodeURIComponent(params?.username ?? "").trim();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string>("");
+  const [photoImgError, setPhotoImgError] = useState<boolean>(false);
   const [certificates, setCertificates] = useState<CertificateItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [experiences, setExperiences] = useState<ExperienceItem[]>([]);
@@ -148,13 +178,10 @@ function PublicProfileViewContent() {
   const [error, setError] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
 
-  // Simple certificate zoom state
-  const [zoomUrl, setZoomUrl] = useState<string | null>(null);
-
-  // Feedback form state
   const [senderName, setSenderName] = useState<string>("");
   const [feedbackMessage, setFeedbackMessage] = useState<string>("");
   const [submittingFeedback, setSubmittingFeedback] = useState<boolean>(false);
+  const [refreshingFeedback, setRefreshingFeedback] = useState<boolean>(false);
   const [feedbackStatus, setFeedbackStatus] = useState<{
     type: "success" | "error";
     text: string;
@@ -183,12 +210,30 @@ function PublicProfileViewContent() {
         return;
       }
 
-      setProfile(data.user);
+      const loadedUser: UserProfile = data.user;
+      const userId = loadedUser._id || loadedUser.id;
+      const version = loadedUser.photoUpdatedAt
+        ? new Date(loadedUser.photoUpdatedAt).getTime()
+        : Date.now();
+
+      setProfile(loadedUser);
+      setPhotoImgError(false);
+      setPhotoUrl(
+        userId
+          ? `/api/user/${encodeURIComponent(userId)}/profile-photo?v=${version}`
+          : ""
+      );
       setIsOwner(Boolean(data.isOwner));
       setCertificates(Array.isArray(data.certificates) ? data.certificates : []);
       setProjects(Array.isArray(data.projects) ? data.projects : []);
       setExperiences(Array.isArray(data.experiences) ? data.experiences : []);
-      setFeedbacks(Array.isArray(data.feedbacks) ? data.feedbacks : []);
+
+      const parsedFeedbacks = Array.isArray(data.feedbacks)
+        ? data.feedbacks
+            .map((item: FeedbackItem) => normalizeFeedbackItem(item))
+            .filter((item: FeedbackItem | null): item is FeedbackItem => Boolean(item))
+        : [];
+      setFeedbacks(parsedFeedbacks);
     } catch (err) {
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 404) {
@@ -210,6 +255,38 @@ function PublicProfileViewContent() {
   useEffect(() => {
     loadPortfolio();
   }, [loadPortfolio]);
+
+  const refreshFeedbacks = useCallback(
+    async (targetUserId?: string) => {
+      const idToQuery = targetUserId || profile?._id || profile?.id;
+      if (!idToQuery) return;
+
+      setRefreshingFeedback(true);
+      try {
+        const res = await axios.get(
+          `/api/user/${encodeURIComponent(idToQuery)}/feedback`,
+          { withCredentials: true }
+        );
+        const list = Array.isArray(res.data?.feedbacks)
+          ? res.data.feedbacks
+          : Array.isArray(res.data?.data)
+            ? res.data.data
+            : null;
+
+        if (list) {
+          const normalized = list
+            .map((item: FeedbackItem) => normalizeFeedbackItem(item))
+            .filter((item: FeedbackItem | null): item is FeedbackItem => Boolean(item));
+          setFeedbacks(normalized);
+        }
+      } catch {
+        // Keep existing state if background refresh fails
+      } finally {
+        setRefreshingFeedback(false);
+      }
+    },
+    [profile?._id, profile?.id]
+  );
 
   async function handleCopyShareUrl() {
     const shareUrl = window.location.href;
@@ -242,15 +319,32 @@ function PublicProfileViewContent() {
       return;
     }
 
+    if (trimmedMsg.length > MAX_FEEDBACK_LENGTH) {
+      setFeedbackStatus({
+        type: "error",
+        text: `Feedback must be ${MAX_FEEDBACK_LENGTH} characters or fewer.`,
+      });
+      return;
+    }
+
     setSubmittingFeedback(true);
 
-    try {
-      const payload = {
-        senderName: senderName.trim() || "Anonymous",
-        isAnonymous: !senderName.trim(),
-        message: trimmedMsg,
-      };
+    const trimmedName = senderName.trim();
+    const isAnonymous = !trimmedName;
+    const payload = {
+      senderName: isAnonymous ? "Anonymous" : trimmedName,
+      isAnonymous,
+      message: trimmedMsg,
+    };
 
+    const tempId = `temp-${Date.now()}`;
+    const optimisticItem: FeedbackItem = {
+      ...payload,
+      _id: tempId,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
       const targetUserId = profile?._id || profile?.id;
       const feedbackEndpoint = targetUserId
         ? `/api/user/${encodeURIComponent(targetUserId)}/feedback`
@@ -260,20 +354,23 @@ function PublicProfileViewContent() {
         withCredentials: true,
       });
 
-      const savedFeedback: FeedbackItem = res.data?.feedback ||
-        res.data?.data || {
-          ...payload,
-          _id: `temp-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-        };
+      const savedRaw = res.data?.feedback || res.data?.data || null;
+      const savedFeedback = normalizeFeedbackItem(savedRaw, optimisticItem)!;
 
-      setFeedbacks((prev) => [savedFeedback, ...prev]);
+      setFeedbacks((prev) => [
+        savedFeedback,
+        ...prev.filter((item) => (item._id || item.id) !== savedFeedback._id),
+      ]);
       setSenderName("");
       setFeedbackMessage("");
       setFeedbackStatus({
         type: "success",
         text: "Thanks! Your feedback has been posted.",
       });
+
+      if (targetUserId) {
+        refreshFeedbacks(targetUserId);
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         setFeedbackStatus({
@@ -297,6 +394,7 @@ function PublicProfileViewContent() {
   const ownerId = profile?._id || profile?.id;
   const email = profile?.email?.trim() || "";
   const phoneNumber = profile?.phoneNumber?.trim() || "";
+  const hasVisiblePhoto = Boolean(photoUrl) && !photoImgError;
 
   const navItems: { id: TabId; label: string }[] = [
     { id: "profile", label: "Profile" },
@@ -308,6 +406,24 @@ function PublicProfileViewContent() {
 
   return (
     <>
+      <style>{`
+        @keyframes ppFeedbackBounce {
+          0%, 100% {
+            transform: translateY(0px);
+          }
+          50% {
+            transform: translateY(-9px);
+          }
+        }
+        .pp-feedback-bounce {
+          animation: ppFeedbackBounce 2.4s ease-in-out infinite;
+          will-change: transform;
+        }
+        .pp-feedback-bounce:hover {
+          animation-play-state: paused;
+        }
+      `}</style>
+
       {/* Floating Navbar */}
       <nav className="fixed top-5 left-1/2 z-50 w-full max-w-fit -translate-x-1/2 px-4">
         <div className="flex items-center gap-1 rounded-full border border-slate-700/80 bg-slate-900/85 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl sm:gap-2">
@@ -406,10 +522,19 @@ function PublicProfileViewContent() {
             {/* 1. PROFILE TAB */}
             {activeTab === "profile" && (
               <section className="rounded-3xl border border-slate-800 bg-slate-900/85 p-7 shadow-2xl shadow-black/50 backdrop-blur-xl sm:p-10">
-                <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-5">
-                    <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-indigo-500 font-mono text-2xl font-black text-slate-950 shadow-lg shadow-cyan-500/20">
-                      {getInitials(displayName)}
+                    <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-400 to-indigo-500 font-mono text-2xl font-black text-slate-950 shadow-lg shadow-cyan-500/20">
+                      {hasVisiblePhoto ? (
+                        <img
+                          src={photoUrl}
+                          alt={`${displayName} profile photo`}
+                          onError={() => setPhotoImgError(true)}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span>{getInitials(displayName)}</span>
+                      )}
                     </div>
                     <div>
                       <h1 className="bg-gradient-to-r from-cyan-300 via-sky-400 to-indigo-400 bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-4xl">
@@ -425,40 +550,50 @@ function PublicProfileViewContent() {
                       )}
                     </div>
                   </div>
-
                 </div>
 
-                <div className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.9fr)]">
-                  <div className="flex min-w-0 flex-col justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-4 py-3.5">
+                {/* Details Flex Row: Email/Phone, GitHub, LinkedIn, Resume */}
+                <div className="mt-8 flex flex-wrap items-stretch gap-3">
+                  <div className="flex w-fit max-w-full flex-col justify-center gap-1.5 rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3.5 py-3">
                     {email || phoneNumber ? (
-                      <div className="min-w-0 space-y-1">
+                      <>
                         {email && (
-                          <a
-                            href={`mailto:${email}`}
-                            className="block truncate text-xs font-semibold leading-snug text-cyan-300 hover:underline sm:text-[13px]"
-                            title={email}
-                          >
-                            {email}
-                          </a>
+                          <div className="flex items-baseline gap-2">
+                            <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                              Email
+                            </span>
+                            <a
+                              href={`mailto:${email}`}
+                              className="whitespace-nowrap text-xs font-semibold text-cyan-300 hover:underline sm:text-[13px]"
+                              title={email}
+                            >
+                              {email}
+                            </a>
+                          </div>
                         )}
                         {phoneNumber && (
-                          <a
-                            href={`tel:${phoneNumber}`}
-                            className="block truncate font-mono text-xs text-slate-200 hover:text-cyan-300"
-                            title={phoneNumber}
-                          >
-                            {phoneNumber}
-                          </a>
+                          <div className="flex items-baseline gap-2">
+                            <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                              Phone
+                            </span>
+                            <a
+                              href={`tel:${phoneNumber}`}
+                              className="whitespace-nowrap font-mono text-xs text-slate-200 hover:text-cyan-300"
+                              title={phoneNumber}
+                            >
+                              {phoneNumber}
+                            </a>
+                          </div>
                         )}
-                      </div>
+                      </>
                     ) : (
-                      <span className="text-center text-xs text-slate-500">
+                      <span className="whitespace-nowrap text-xs text-slate-500">
                         Not added yet
                       </span>
                     )}
                   </div>
 
-                  <div className="flex min-w-0 items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3.5">
+                  <div className="flex w-fit items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3">
                     {profile?.githubLink ? (
                       <a
                         href={ensureUrl(profile.githubLink)}
@@ -477,7 +612,7 @@ function PublicProfileViewContent() {
                     )}
                   </div>
 
-                  <div className="flex min-w-0 items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3.5">
+                  <div className="flex w-fit items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3">
                     {profile?.linkedinLink ? (
                       <a
                         href={ensureUrl(profile.linkedinLink)}
@@ -496,15 +631,16 @@ function PublicProfileViewContent() {
                     )}
                   </div>
 
-                  <div className="flex min-w-0 items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3.5">
+                  <div className="flex w-fit items-center justify-center rounded-2xl border border-slate-800/90 bg-[#050811]/80 px-3 py-3">
                     {profile?.resumeUrl ? (
                       <a
                         href={ensureUrl(profile.resumeUrl)}
                         target="_blank"
                         rel="noreferrer"
+                        aria-label="View Resume"
                         className="whitespace-nowrap text-xs font-semibold text-cyan-300 hover:underline"
                       >
-                        Resume ↗
+                        {profile.resumeFileName || profile.resumeTitle || "Resume"} ↗
                       </a>
                     ) : (
                       <span className="whitespace-nowrap text-xs text-slate-500">
@@ -514,6 +650,7 @@ function PublicProfileViewContent() {
                   </div>
                 </div>
 
+                {/* Share Profile URL Button */}
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-6">
                   <p className="text-xs text-slate-400">
                     Share this portfolio link so anyone can view your work.
@@ -542,7 +679,7 @@ function PublicProfileViewContent() {
               </section>
             )}
 
-            {/* 2. CERTIFICATES TAB (simple thumbnail + click to zoom) */}
+            {/* 2. CERTIFICATES TAB */}
             {activeTab === "certificates" && (
               <section className="space-y-5">
                 <div className="flex items-center justify-between">
@@ -565,63 +702,40 @@ function PublicProfileViewContent() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                    {certificates.map((cert, idx) => {
-                      const certId = cert._id || cert.id;
-                      const fileUrl =
-                        ownerId && certId
-                          ? `/api/user/${encodeURIComponent(ownerId)}/certificates/${encodeURIComponent(certId)}/file`
-                          : "";
-
-                      return (
-                        <div
-                          key={certId || idx}
-                          onClick={() => fileUrl && setZoomUrl(fileUrl)}
-                          className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 backdrop-blur-xl transition-colors hover:border-cyan-500/50"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <h3 className="text-lg font-bold text-white">
-                              {cert.title}
-                            </h3>
-                            <p className="mt-1 text-sm font-medium text-cyan-300">
-                              {cert.issuer}
-                              {cert.issueDate && (
-                                <span className="text-slate-400">
-                                  {" "}
-                                  · {formatDate(cert.issueDate)}
-                                </span>
-                              )}
-                            </p>
-                            {cert.description && (
-                              <p className="mt-3 text-sm text-slate-400">
-                                {cert.description}
-                              </p>
-                            )}
-                            {cert.credentialUrl && (
-                              <a
-                                href={ensureUrl(cert.credentialUrl)}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="mt-4 inline-block text-xs font-semibold text-cyan-300 hover:underline"
-                              >
-                                Verify Credential ↗
-                              </a>
-                            )}
-                          </div>
-
-                          {fileUrl && (
-                            <img
-                              src={fileUrl}
-                              alt={cert.title}
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
-                              className="h-20 w-28 shrink-0 rounded-xl border border-slate-700 object-cover"
-                            />
+                    {certificates.map((cert, idx) => (
+                      <div
+                        key={cert._id || cert.id || idx}
+                        className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 backdrop-blur-xl"
+                      >
+                        <h3 className="text-lg font-bold text-white">
+                          {cert.title}
+                        </h3>
+                        <p className="mt-1 text-sm font-medium text-cyan-300">
+                          {cert.issuer}
+                          {cert.issueDate && (
+                            <span className="text-slate-400">
+                              {" "}
+                              · {formatDate(cert.issueDate)}
+                            </span>
                           )}
-                        </div>
-                      );
-                    })}
+                        </p>
+                        {cert.description && (
+                          <p className="mt-3 text-sm text-slate-400">
+                            {cert.description}
+                          </p>
+                        )}
+                        {cert.credentialUrl && (
+                          <a
+                            href={ensureUrl(cert.credentialUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-4 inline-block text-xs font-semibold text-cyan-300 hover:underline"
+                          >
+                            Verify Credential ↗
+                          </a>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
@@ -765,54 +879,63 @@ function PublicProfileViewContent() {
 
             {/* 5. FEEDBACK TAB */}
             {activeTab === "feedback" && (
-              <section className="space-y-5">
+              <section className="space-y-6">
                 <div className="flex items-center justify-between">
                   <h2 className="text-2xl font-bold text-white">Feedback</h2>
-                  <span className="font-mono text-xs text-slate-400">
-                    {feedbacks.length} shared
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {refreshingFeedback && (
+                      <span className="font-mono text-[11px] text-cyan-300">
+                        syncing...
+                      </span>
+                    )}
+                    <span className="font-mono text-xs text-slate-400">
+                      {feedbacks.length} shared
+                    </span>
+                  </div>
                 </div>
-{/* Bouncing Feedback Cards (no black wrapper box) */}
-                <div className="min-h-[110px] py-2">
+
+                {/* Bouncing Feedback Cards (no outer dark box) */}
+                <div className="min-h-[120px] py-2">
                   {feedbacks.length === 0 ? (
-                    <div className="flex min-h-[84px] items-center justify-center text-center">
+                    <div className="flex min-h-[100px] items-center justify-center text-center">
                       <p className="text-sm text-slate-500">
                         No feedback shared yet. Be the first to drop a note below!
                       </p>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-start gap-4">
+                    <div className="grid grid-cols-1 gap-5 py-2 sm:grid-cols-2">
                       {feedbacks.map((fb, idx) => (
-                        <div
+                        <article
                           key={fb._id || fb.id || idx}
-                          className="pp-bounce w-fit max-w-md rounded-2xl border border-cyan-400/25 bg-slate-900/85 px-5 py-3.5 shadow-lg shadow-black/40 backdrop-blur-xl"
+                          className="pp-feedback-bounce pp-bounce rounded-2xl border border-cyan-400/25 bg-slate-900/90 p-5 shadow-lg shadow-cyan-950/30 backdrop-blur-xl"
                           style={{
-                            animationDelay: `${(idx % 5) * 0.25}s`,
-                            animationDuration: `${2.4 + (idx % 3) * 0.4}s`,
+                            animationDelay: `${(idx % 6) * 0.28}s`,
+                            animationDuration: `${2.2 + (idx % 4) * 0.35}s`,
                           }}
                         >
-                          <div className="flex items-center justify-between gap-4">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-bold text-cyan-200">
                               {fb.isAnonymous ? "Anonymous" : fb.senderName}
                             </span>
                             {fb.createdAt && (
-                              <span className="shrink-0 font-mono text-[11px] text-slate-500">
+                              <span className="font-mono text-[10px] text-slate-500">
                                 {formatDate(fb.createdAt)}
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-200">
+                          <p className="mt-2 break-words text-sm leading-relaxed text-slate-200">
                             {fb.message}
                           </p>
-                        </div>
+                        </article>
                       ))}
                     </div>
                   )}
                 </div>
-                {/* Compact Feedback Form */}
+
+                {/* Compact Feedback Form (Name above Message) */}
                 <form
                   onSubmit={handleFeedbackSubmit}
-                  className="mx-auto w-full max-w-md space-y-3 rounded-2xl border border-slate-800 bg-slate-900/85 p-5 backdrop-blur-xl sm:p-6"
+                  className="mx-auto max-w-2xl space-y-3.5 rounded-3xl border border-slate-800 bg-slate-900/85 p-5 backdrop-blur-xl sm:p-6"
                 >
                   <div>
                     <label
@@ -824,34 +947,48 @@ function PublicProfileViewContent() {
                     <input
                       id="senderName"
                       type="text"
+                      maxLength={80}
                       value={senderName}
-                      onChange={(e) => setSenderName(e.target.value)}
-                      placeholder="Leave blank to post anonymously"
-                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400 sm:text-sm"
+                      onChange={(e) => {
+                        setSenderName(e.target.value);
+                        if (feedbackStatus) setFeedbackStatus(null);
+                      }}
+                      placeholder="Anonymous"
+                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400"
                     />
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="feedbackMessage"
-                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-300"
-                    >
-                      Message <span className="text-cyan-400">*</span>
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="feedbackMessage"
+                        className="block text-[11px] font-semibold uppercase tracking-wider text-slate-300"
+                      >
+                        Message <span className="text-cyan-400">*</span>
+                      </label>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {feedbackMessage.length}/{MAX_FEEDBACK_LENGTH}
+                      </span>
+                    </div>
                     <textarea
                       id="feedbackMessage"
                       rows={2}
                       required
+                      maxLength={MAX_FEEDBACK_LENGTH}
                       value={feedbackMessage}
-                      onChange={(e) => setFeedbackMessage(e.target.value)}
-                      placeholder={`Share feedback for @${profile?.username || username}...`}
-                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400 sm:text-sm"
+                      onChange={(e) => {
+                        setFeedbackMessage(e.target.value);
+                        if (feedbackStatus) setFeedbackStatus(null);
+                      }}
+                      placeholder={`Quick note for @${profile?.username || username}...`}
+                      className="w-full resize-none rounded-xl border border-slate-700/80 bg-[#050811] px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400"
                     />
                   </div>
 
                   {feedbackStatus && (
                     <div
-                      className={`rounded-xl border px-3 py-2 text-xs ${
+                      role="status"
+                      className={`rounded-xl border px-3.5 py-2 text-xs ${
                         feedbackStatus.type === "success"
                           ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
                           : "border-rose-500/30 bg-rose-500/10 text-rose-200"
@@ -861,11 +998,17 @@ function PublicProfileViewContent() {
                     </div>
                   )}
 
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-3 pt-0.5">
+                    <span className="text-[11px] text-slate-400">
+                      Posted as{" "}
+                      <strong className="text-slate-200">
+                        {senderName.trim() || "Anonymous"}
+                      </strong>
+                    </span>
                     <button
                       type="submit"
                       disabled={submittingFeedback}
-                      className="rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-4 py-2 text-xs font-bold text-slate-950 transition-transform hover:scale-[1.02] disabled:opacity-60 sm:text-sm"
+                      className="rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-2 text-xs font-bold text-slate-950 transition-transform hover:scale-[1.02] disabled:opacity-60 sm:text-sm"
                     >
                       {submittingFeedback ? "Posting..." : "Post Feedback"}
                     </button>
@@ -877,24 +1020,10 @@ function PublicProfileViewContent() {
         )}
       </main>
 
-      {/* Simple Click-to-Zoom Certificate Modal */}
-      {zoomUrl && (
-        <div
-          onClick={() => setZoomUrl(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
-        >
-          <img
-            src={zoomUrl}
-            alt="Certificate preview"
-            className="max-h-[90vh] max-w-[90vw] rounded-2xl object-contain"
-          />
-        </div>
-      )}
-
       {/* Fixed bottom Visit Home CTA */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
         <Link
-          href="/components/explore/showprofiles"
+          href="/components/explore/main"
           className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/95 px-6 py-3 text-sm font-semibold text-slate-200 shadow-2xl shadow-black/70 backdrop-blur-xl transition-all hover:scale-[1.03] hover:border-cyan-400/60 hover:text-cyan-200 active:scale-[0.98]"
         >
           <span>Visit Home</span>
@@ -927,6 +1056,7 @@ export default function PublicProfileViewPage() {
       onMouseMove={handleMouseMove}
       className="relative min-h-screen overflow-x-hidden bg-[#070b14] text-slate-100 selection:bg-cyan-500/30"
     >
+      {/* Background Shapes & Bouncing Coding Icons */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
           className="absolute -top-24 -left-24 h-80 w-80 rounded-full bg-cyan-500/15 blur-3xl transition-transform duration-300"

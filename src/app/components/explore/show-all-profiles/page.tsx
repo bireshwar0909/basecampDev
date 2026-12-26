@@ -32,6 +32,7 @@ interface ExploreUser {
   lastName?: string;
   description?: string;
   avatarUrl?: string;
+  photoUpdatedAt?: string | Date | null;
   githubLink?: string;
   linkedinLink?: string;
   isVerified?: boolean;
@@ -83,19 +84,40 @@ function normalizeUsersPayload(data: unknown): ExploreUser[] {
 }
 
 function ProfileAvatar({ user, index }: { user: ExploreUser; index: number }) {
-  const [imgError, setImgError] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
   const displayName = getDisplayName(user);
   const initials = getInitials(displayName);
-  const seed = String(user._id || user.id || user.username || displayName);
+  const rawId = String(user._id || user.id || "");
+  const seed = rawId || user.username || displayName;
   const palette = AVATAR_PALETTES[(hashSeed(seed) + index) % AVATAR_PALETTES.length];
   const gradId = `all-avatar-grad-${seed.replace(/[^a-zA-Z0-9_-]/g, "")}-${index}`;
 
-  if (user.avatarUrl && !imgError) {
+  const version = user.photoUpdatedAt
+    ? new Date(user.photoUpdatedAt).getTime()
+    : "1";
+  const dbPhotoUrl = rawId
+    ? `/api/user/${encodeURIComponent(rawId)}/profile-photo?v=${version}`
+    : "";
+
+  if (dbPhotoUrl && !photoFailed) {
+    return (
+      <img
+        src={dbPhotoUrl}
+        alt={`${displayName}'s avatar`}
+        onError={() => setPhotoFailed(true)}
+        className={`h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ${palette.ring}`}
+      />
+    );
+  }
+
+  if (user.avatarUrl && !avatarFailed) {
     return (
       <img
         src={user.avatarUrl}
         alt={`${displayName}'s avatar`}
-        onError={() => setImgError(true)}
+        onError={() => setAvatarFailed(true)}
         className={`h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ${palette.ring}`}
       />
     );
@@ -235,7 +257,7 @@ export default function ShowAllProfilesPage() {
             Sign Up
           </Link>
 
-                    <Link
+          <Link
             href={ROUTES.login}
             className="rounded-lg bg-cyan-400/15 px-3.5 py-1.5 font-semibold text-cyan-200 ring-1 ring-cyan-400/30 transition-colors hover:bg-cyan-400/25"
           >

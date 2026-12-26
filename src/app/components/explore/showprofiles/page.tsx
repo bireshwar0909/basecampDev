@@ -34,6 +34,7 @@ interface ExploreUser {
   firstName?: string;
   lastName?: string;
   avatarUrl?: string;
+  photoUpdatedAt?: string | Date | null;
   githubLink?: string;
   linkedinLink?: string;
   isVerified?: boolean;
@@ -224,19 +225,41 @@ function ProfileAvatar({
   user: ExploreUser;
   index: number;
 }) {
-  const [imgError, setImgError] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
   const displayName = getDisplayName(user);
   const initials = getInitials(displayName);
-  const seed = String(user._id || user.id || user.username || displayName);
+  const rawId = String(user._id || user.id || "");
+  const seed = rawId || user.username || displayName;
   const palette = AVATAR_PALETTES[(hashSeed(seed) + index) % AVATAR_PALETTES.length];
   const gradId = `avatar-grad-${seed.replace(/[^a-zA-Z0-9_-]/g, "")}-${index}`;
 
-  if (user.avatarUrl && !imgError) {
+  const version = user.photoUpdatedAt
+    ? new Date(user.photoUpdatedAt).getTime()
+    : "1";
+  const dbPhotoUrl =
+    !user.isPlaceholder && rawId
+      ? `/api/user/${encodeURIComponent(rawId)}/profile-photo?v=${version}`
+      : "";
+
+  if (dbPhotoUrl && !photoFailed) {
+    return (
+      <img
+        src={dbPhotoUrl}
+        alt={`${displayName}'s avatar`}
+        onError={() => setPhotoFailed(true)}
+        className={`h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ${palette.ring}`}
+      />
+    );
+  }
+
+  if (user.avatarUrl && !avatarFailed) {
     return (
       <img
         src={user.avatarUrl}
         alt={`${displayName}'s avatar`}
-        onError={() => setImgError(true)}
+        onError={() => setAvatarFailed(true)}
         className={`h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ${palette.ring}`}
       />
     );
