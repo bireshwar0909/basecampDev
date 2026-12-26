@@ -1,7 +1,8 @@
 "use client";
 
+
 import React, { Suspense, useEffect, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
 
@@ -41,11 +42,16 @@ const FLOATING_ICONS = [
 ];
 
 function AddExperienceContent() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id?: string; username?: string }>();
+  const searchParams = useSearchParams();
   const router = useRouter();
+
   const id = params?.id ?? "";
+  const queryUsername = searchParams?.get("username")?.trim() ?? "";
+  const paramUsername = params?.username?.trim() ?? "";
 
   const [form, setForm] = useState<ExperienceFormData>(INITIAL_FORM);
+  const [ownerUsername, setOwnerUsername] = useState<string>("");
   const [experiences, setExperiences] = useState<ExperienceItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -53,6 +59,10 @@ function AddExperienceContent() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const apiUrl = `/api/user/${encodeURIComponent(id)}/add-experience`;
+  const resolvedUsername = paramUsername || queryUsername || ownerUsername;
+  const cancelHref = resolvedUsername
+    ? `/components/explore/public-view/${encodeURIComponent(resolvedUsername)}/view`
+    : "/components/explore/main";
 
   const loadExperiences = useCallback(async () => {
     if (!id) {
@@ -67,6 +77,10 @@ function AddExperienceContent() {
       setExperiences(
         Array.isArray(res.data?.experiences) ? res.data.experiences : []
       );
+      const apiUsername = res.data?.user?.username || res.data?.username || "";
+      if (typeof apiUsername === "string" && apiUsername.trim()) {
+        setOwnerUsername(apiUsername.trim());
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 401) {
@@ -284,12 +298,28 @@ function AddExperienceContent() {
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <Link
-              href="/components/explore/showprofiles"
-              className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
-            >
-              Cancel
-            </Link>
+            {resolvedUsername ? (
+              <Link
+                href={cancelHref}
+                className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+              >
+                Cancel
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.history.length > 1) {
+                    router.back();
+                  } else {
+                    router.push("/components/explore/main");
+                  }
+                }}
+                className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+              >
+                Cancel
+              </button>
+            )}
 
             <button
               type="submit"

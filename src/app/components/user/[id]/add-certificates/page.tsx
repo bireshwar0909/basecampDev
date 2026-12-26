@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
 
@@ -71,14 +71,19 @@ function ensureUrl(url?: string): string {
 }
 
 function AddCertificatesContent() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id?: string; username?: string }>();
+  const searchParams = useSearchParams();
   const router = useRouter();
+
   const id = params?.id ?? "";
+  const queryUsername = searchParams?.get("username")?.trim() ?? "";
+  const paramUsername = params?.username?.trim() ?? "";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState<CertificateFormData>(INITIAL_FORM);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [ownerUsername, setOwnerUsername] = useState<string>("");
 
   const [certificates, setCertificates] = useState<CertificateItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -87,6 +92,10 @@ function AddCertificatesContent() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const apiUrl = `/api/user/${encodeURIComponent(id)}/add-certificates`;
+  const resolvedUsername = paramUsername || queryUsername || ownerUsername;
+  const cancelHref = resolvedUsername
+    ? `/components/explore/public-view/${encodeURIComponent(resolvedUsername)}/view`
+    : "/components/explore/main";
 
   useEffect(() => {
     return () => {
@@ -107,6 +116,11 @@ function AddCertificatesContent() {
       setCertificates(
         Array.isArray(res.data?.certificates) ? res.data.certificates : []
       );
+      const apiUsername =
+        res.data?.user?.username || res.data?.username || "";
+      if (typeof apiUsername === "string" && apiUsername.trim()) {
+        setOwnerUsername(apiUsername.trim());
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 401) {
@@ -352,7 +366,7 @@ function AddCertificatesContent() {
               htmlFor="certificateFile"
               className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
             >
-              Certificate File (Image, max 5 MB)
+              Certificate File (PDF or Image, max 5 MB)
             </label>
             <div className="rounded-2xl border border-dashed border-slate-700 bg-[#050811]/80 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -451,12 +465,28 @@ function AddCertificatesContent() {
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <Link
-              href="/components/explore/showprofiles"
-              className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
-            >
-              Cancel
-            </Link>
+            {resolvedUsername ? (
+              <Link
+                href={cancelHref}
+                className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+              >
+                Cancel
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.history.length > 1) {
+                    router.back();
+                  } else {
+                    router.push("/components/explore/main");
+                  }
+                }}
+                className="rounded-xl border border-slate-700/80 bg-[#050811] px-5 py-3 text-sm font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+              >
+                Cancel
+              </button>
+            )}
 
             <button
               type="submit"
