@@ -348,7 +348,7 @@ function EditProfileContent() {
                 required
                 value={form.firstName}
                 onChange={handleChange}
-                placeholder="e.g. Biresh"
+                placeholder="e.g. Bireshwar"
                 className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50"
               />
             </div>
@@ -367,7 +367,7 @@ function EditProfileContent() {
                 required
                 value={form.lastName}
                 onChange={handleChange}
-                placeholder="e.g. Panda"
+                placeholder="e.g. Deb"
                 className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50"
               />
             </div>
