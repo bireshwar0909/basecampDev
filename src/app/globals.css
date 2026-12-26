@@ -1,29 +1,418 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ==========================================================================
+   1. THEME TOKENS (data-theme x data-mode)
+   ========================================================================== */
+
+:root,
+[data-theme="original"][data-mode="dark"],
+[data-theme="original"]:not([data-mode]) {
+  --bg-canvas: #070b14;
+  --bg-surface: #0f172a;
+  --bg-elevated: #050811;
+  --bg-glass: rgba(15, 23, 42, 0.85);
+  --border-subtle: #1e293b;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #22d3ee;
+  --accent-2: #6366f1;
+  --accent-ink: #041018;
+  --grid-line: rgba(30, 41, 59, 0.28);
+  --glow-1: rgba(34, 211, 238, 0.16);
+  --glow-2: rgba(99, 102, 241, 0.16);
+  --glow-3: rgba(217, 70, 239, 0.1);
+  --font-display: var(--font-geist-sans), system-ui, sans-serif;
+  --font-body: var(--font-geist-sans), system-ui, sans-serif;
+  --radius-card: 1.5rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+[data-theme="original"][data-mode="light"] {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --border-subtle: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --accent: #0284c7;
+  --accent-2: #4f46e5;
+  --accent-ink: #ffffff;
+  --grid-line: rgba(148, 163, 184, 0.22);
+  --glow-1: rgba(2, 132, 199, 0.12);
+  --glow-2: rgba(79, 70, 229, 0.1);
+  --glow-3: rgba(14, 165, 233, 0.08);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ==========================================================================
+   LIQUID GLASS — Clean frosted glass + gray White Mode + intact BD badge
+   ========================================================================== */
+
+[data-theme="liquid-glass"][data-mode="dark"] {
+  --bg-canvas: #0c1018;
+  --bg-surface: rgba(24, 30, 42, 0.84);
+  --bg-elevated: rgba(15, 20, 30, 0.92);
+  --bg-glass: rgba(28, 35, 48, 0.92);
+  --border-subtle: rgba(255, 255, 255, 0.16);
+  --text-primary: #f4f6f9;
+  --text-muted: #b8c2d1;
+}
+
+[data-theme="liquid-glass"][data-mode="light"] {
+  --bg-canvas: #d4d8de;
+  --bg-surface: rgba(241, 244, 248, 0.88);
+  --bg-elevated: rgba(226, 230, 236, 0.94);
+  --bg-glass: rgba(244, 246, 249, 0.95);
+  --border-subtle: rgba(15, 23, 42, 0.18);
+  --text-primary: #0f172a;
+  --text-muted: #334155;
+}
+
+/* 1. Gray canvas in White Mode, slate in Dark Mode */
+[data-theme="liquid-glass"] body {
+  background-color: var(--bg-canvas) !important;
+  background-image: none !important;
+  color: var(--text-primary) !important;
+}
+
+/* 2. Preserve the BD brand badge box in header */
+[data-theme="liquid-glass"] header a > span:first-child,
+[data-theme="liquid-glass"] header button > span:first-child {
+  background-image: linear-gradient(135deg, #22d3ee, #6366f1) !important;
+  color: #041018 !important;
+  -webkit-text-fill-color: #041018 !important;
+  border-radius: 0.5rem !important;
+}
+
+/* 3. Surfaces & cards */
+[data-theme="liquid-glass"] [class*="bg-[#070b14]"],
+[data-theme="liquid-glass"] [class*="bg-[#050811]"] {
+  background-color: var(--bg-elevated) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+[data-theme="liquid-glass"] [class*="bg-slate-900"],
+[data-theme="liquid-glass"] [class*="bg-slate-950"] {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+  backdrop-filter: blur(18px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(125%) !important;
+}
+
+/* 4. Button legibility (primary & secondary CTAs) */
+[data-theme="liquid-glass"][data-mode="dark"] :is(a, button)[class*="bg-gradient-to-r"],
+[data-theme="liquid-glass"][data-mode="dark"] :is(a, button)[class*="bg-cyan-500"] {
+  background-image: none !important;
+  background-color: #f8fafc !important;
+  color: #0b0f17 !important;
+  -webkit-text-fill-color: #0b0f17 !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+}
+
+[data-theme="liquid-glass"][data-mode="light"] :is(a, button)[class*="bg-gradient-to-r"],
+[data-theme="liquid-glass"][data-mode="light"] :is(a, button)[class*="bg-cyan-500"] {
+  background-image: none !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.25) !important;
+}
+
+[data-theme="liquid-glass"][data-mode="dark"] :is(a, button)[class*="bg-violet-500"] {
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+[data-theme="liquid-glass"][data-mode="light"] :is(a, button)[class*="bg-violet-500"] {
+  background-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.28) !important;
+}
+
+/* 5. Theme switcher popover */
+[data-theme="liquid-glass"] [role="dialog"],
+[data-theme="liquid-glass"] [aria-label="Switch theme"] {
+  background-color: var(--bg-glass) !important;
+  color: var(--text-primary) !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+
+
+/* 3. CRIMSON — Bold red & crisp white editorial contrast */
+[data-theme="crimson"][data-mode="dark"] {
+  --bg-canvas: #190509;
+  --bg-surface: #2d0911;
+  --bg-elevated: #120306;
+  --bg-glass: rgba(45, 9, 17, 0.9);
+  --border-subtle: #7f1d2d;
+  --text-primary: #ffffff;
+  --text-muted: #fecdd3;
+  --accent: #ff2e4c;
+  --accent-2: #fb7185;
+  --accent-ink: #ffffff;
+  --grid-line: rgba(251, 113, 133, 0.14);
+  --glow-1: rgba(255, 46, 76, 0.28);
+  --glow-2: rgba(225, 29, 72, 0.2);
+  --glow-3: rgba(255, 255, 255, 0.07);
+}
+
+[data-theme="crimson"][data-mode="light"] {
+  --bg-canvas: #ffffff;
+  --bg-surface: #fff5f6;
+  --bg-elevated: #ffe4e8;
+  --bg-glass: rgba(255, 255, 255, 0.95);
+  --border-subtle: #fda4af;
+  --text-primary: #1f0409;
+  --text-muted: #6b1122;
+  --accent: #d90429;
+  --accent-2: #9b111e;
+  --accent-ink: #ffffff;
+  --grid-line: rgba(217, 4, 41, 0.1);
+  --glow-1: rgba(217, 4, 41, 0.14);
+  --glow-2: rgba(190, 18, 60, 0.1);
+  --glow-3: rgba(255, 228, 232, 0.6);
+}
+
+/* 4. BASIC READING — Warm paper sheet & crisp ink */
+[data-theme="reading"][data-mode="dark"] {
+  --bg-canvas: #151412;
+  --bg-surface: #1e1c19;
+  --bg-elevated: #100f0d;
+  --bg-glass: rgba(30, 28, 25, 0.95);
+  --border-subtle: #3d3933;
+  --text-primary: #f3efe6;
+  --text-muted: #c7c0b2;
+  --accent: #e7dfd0;
+  --accent-2: #a89f91;
+  --accent-ink: #151412;
+  --grid-line: rgba(231, 223, 208, 0.06);
+  --glow-1: rgba(231, 223, 208, 0.04);
+  --glow-2: rgba(168, 159, 145, 0.03);
+  --glow-3: transparent;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-body: Georgia, "Times New Roman", serif;
+}
+
+[data-theme="reading"][data-mode="light"] {
+  --bg-canvas: #f6f1e7;
+  --bg-surface: #fbf8f2;
+  --bg-elevated: #ede6d8;
+  --bg-glass: rgba(251, 248, 242, 0.96);
+  --border-subtle: #d6ccb8;
+  --text-primary: #1c1917;
+  --text-muted: #57534e;
+  --accent: #1c1917;
+  --accent-2: #44403c;
+  --accent-ink: #f6f1e7;
+  --grid-line: rgba(120, 113, 108, 0.12);
+  --glow-1: rgba(214, 204, 184, 0.35);
+  --glow-2: transparent;
+  --glow-3: transparent;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-body: Georgia, "Times New Roman", serif;
+}
+
+/* 5. CYBER — Hardcore security ops / CRT phosphor green */
+[data-theme="cyber"][data-mode="dark"] {
+  --bg-canvas: #010603;
+  --bg-surface: #04130a;
+  --bg-elevated: #000301;
+  --bg-glass: rgba(4, 19, 10, 0.92);
+  --border-subtle: #00ff66;
+  --text-primary: #86efac;
+  --text-muted: #22c55e;
+  --accent: #00ff66;
+  --accent-2: #a3e635;
+  --accent-ink: #010603;
+  --grid-line: rgba(0, 255, 102, 0.14);
+  --glow-1: rgba(0, 255, 102, 0.25);
+  --glow-2: rgba(163, 230, 53, 0.14);
+  --glow-3: rgba(16, 185, 129, 0.12);
+  --font-display: var(--font-geist-mono), ui-monospace, monospace;
+  --font-body: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+[data-theme="cyber"][data-mode="light"] {
+  --bg-canvas: #e8f8ee;
+  --bg-surface: #d1f3de;
+  --bg-elevated: #bbf0d0;
+  --bg-glass: rgba(232, 248, 238, 0.95);
+  --border-subtle: #059669;
+  --text-primary: #022c16;
+  --text-muted: #047857;
+  --accent: #008f39;
+  --accent-2: #4d7c0f;
+  --accent-ink: #ecfdf5;
+  --grid-line: rgba(5, 150, 105, 0.16);
+  --glow-1: rgba(16, 185, 129, 0.16);
+  --glow-2: rgba(132, 204, 22, 0.12);
+  --glow-3: transparent;
+  --font-display: var(--font-geist-mono), ui-monospace, monospace;
+  --font-body: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/* 6. DOOMSDAY — Latverian/Doomsday steel, deep emerald & sovereign gold */
+[data-theme="doomsday"][data-mode="dark"] {
+  --bg-canvas: #07120e;
+  --bg-surface: #0e241c;
+  --bg-elevated: #040a08;
+  --bg-glass: rgba(14, 36, 28, 0.92);
+  --border-subtle: #c8a23c;
+  --text-primary: #f6f1e1;
+  --text-muted: #a7c4b5;
+  --accent: #eab308;
+  --accent-2: #10b981;
+  --accent-ink: #07120e;
+  --grid-line: rgba(234, 179, 8, 0.12);
+  --glow-1: rgba(6, 95, 70, 0.42);
+  --glow-2: rgba(234, 179, 8, 0.2);
+  --glow-3: rgba(20, 83, 45, 0.35);
+}
+
+[data-theme="doomsday"][data-mode="light"] {
+  --bg-canvas: #e5ece8;
+  --bg-surface: #f4f7f5;
+  --bg-elevated: #cbd5d0;
+  --bg-glass: rgba(244, 247, 245, 0.95);
+  --border-subtle: #85681d;
+  --text-primary: #0b1c15;
+  --text-muted: #2c4a3e;
+  --accent: #a16207;
+  --accent-2: #065f46;
+  --accent-ink: #fefce8;
+  --grid-line: rgba(6, 95, 70, 0.14);
+  --glow-1: rgba(6, 95, 70, 0.18);
+  --glow-2: rgba(161, 98, 7, 0.14);
+  --glow-3: transparent;
+}
+
+/* ==========================================================================
+   BASE & TYPOGRAPHY
+   ========================================================================== */
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+/* ==========================================================================
+   LAYERED OVERRIDES (beat Tailwind v4 @layer utilities cleanly)
+   ========================================================================== */
+
+@layer utilities {
+  .theme-canvas {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Apply across non-Original-Dark themes */
+html:not([data-theme="original"][data-mode="dark"]):not([data-theme="original"]:not([data-mode])) {
+  & body,
+  & [class*="bg-[#070b14]"] {
+    background-color: var(--bg-canvas) !important;
+    color: var(--text-primary) !important;
+  }
+
+  & [class*="bg-[#050811]"] {
+    background-color: var(--bg-elevated) !important;
+  }
+
+  & [class*="bg-slate-900"],
+  & [class*="bg-slate-950"] {
+    background-color: var(--bg-surface) !important;
+  }
+
+  & [class*="border-slate-700"],
+  & [class*="border-slate-800"] {
+    border-color: var(--border-subtle) !important;
+  }
+
+  & [class*="text-cyan-300"],
+  & [class*="text-cyan-400"],
+  & [class*="text-sky-400"] {
+    color: var(--accent) !important;
+  }
+
+  & [class*="from-cyan-"],
+  & [class*="via-blue-"],
+  & [class*="to-indigo-"] {
+    --tw-gradient-from: var(--accent) var(--tw-gradient-from-position) !important;
+    --tw-gradient-to: var(--accent-2) var(--tw-gradient-to-position) !important;
+  }
 }
+
+/* Light mode text legibility (never let text wash out to pale slate/white) */
+html[data-mode="light"] {
+  & [class*="text-white"],
+  & [class*="text-slate-100"],
+  & [class*="text-slate-200"] {
+    color: var(--text-primary) !important;
+  }
+
+  & [class*="text-slate-300"],
+  & [class*="text-slate-400"],
+  & [class*="text-slate-500"] {
+    color: var(--text-muted) !important;
+  }
+}
+
+/* Theme-specific textures & signature touches */
+[data-theme="liquid-glass"] body {
+  background-image:
+    radial-gradient(circle at 15% 20%, var(--glow-1), transparent 45%),
+    radial-gradient(circle at 85% 25%, var(--glow-2), transparent 45%),
+    radial-gradient(circle at 50% 90%, var(--glow-3), transparent 50%);
+}
+
+[data-theme="liquid-glass"] [class*="backdrop-blur"],
+[data-theme="liquid-glass"] [class*="bg-slate-900"],
+[data-theme="liquid-glass"] [class*="bg-slate-950"] {
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.25), 0 20px 50px rgba(0, 0, 0, 0.22) !important;
+}
+
+[data-theme="reading"] body {
+  background-image: radial-gradient(rgba(120, 113, 108, 0.08) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+[data-theme="cyber"] body::after {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 255, 102, 0.03) 0px,
+    rgba(0, 255, 102, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+[data-theme="doomsday"] body {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(6, 95, 70, 0.18), transparent 40%);
+}
+
+/* ==========================================================================
+   ANIMATIONS
+   ========================================================================== */
 
 @keyframes ppFloat {
   0%,
@@ -31,38 +420,24 @@ body {
     margin-top: 0px;
   }
   50% {
-    margin-top: -16px;
+    margin-top: -12px;
   }
 }
 
 @keyframes ppBounce {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes ppPop {
-  0%,
-  100% {
-    transform: translate(-50%, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -6px) scale(1.06);
+    transform: translateY(-8px);
   }
 }
 
 .pp-float {
-  animation: ppFloat 5s ease-in-out infinite;
+  animation: ppFloat var(--pp-duration, 4.8s) ease-in-out infinite;
 }
 
 .pp-bounce {
-  animation: ppBounce 2.2s ease-in-out infinite;
-}
-
-.pp-pop {
-  animation: ppPop 2s ease-in-out infinite;
+  animation: ppBounce 2.4s ease-in-out infinite;
 }

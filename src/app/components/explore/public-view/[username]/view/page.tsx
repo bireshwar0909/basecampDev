@@ -426,16 +426,6 @@ function PublicProfileViewContent() {
                     </div>
                   </div>
 
-                  {profile?.resumeUrl && (
-                    <a
-                      href={ensureUrl(profile.resumeUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex w-fit items-center rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition-transform hover:scale-105"
-                    >
-                      Resume ↗
-                    </a>
-                  )}
                 </div>
 
                 <div className="mt-8 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.9fr)]">
