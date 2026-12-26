@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useCallback } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
@@ -23,6 +23,11 @@ interface CertificateItem {
   credentialId?: string;
   credentialUrl?: string;
   description?: string;
+  fileName?: string;
+  mimeType?: string;
+  fileSize?: number | null;
+  hasFile?: boolean;
+  fileUrl?: string;
 }
 
 const INITIAL_FORM: CertificateFormData = {
@@ -33,6 +38,8 @@ const INITIAL_FORM: CertificateFormData = {
   credentialUrl: "",
   description: "",
 };
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const FLOATING_ICONS = [
   { label: "</>", top: "14%", left: "6%", delay: "0s", duration: "4.6s", color: "text-cyan-300/70 border-cyan-400/20 bg-cyan-500/5" },
@@ -47,10 +54,13 @@ function formatDate(raw?: string | Date | null): string {
   if (!raw) return "";
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-  });
+  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+function formatSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function ensureUrl(url?: string): string {
@@ -64,8 +74,12 @@ function AddCertificatesContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params?.id ?? "";
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState<CertificateFormData>(INITIAL_FORM);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+
   const [certificates, setCertificates] = useState<CertificateItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -73,6 +87,12 @@ function AddCertificatesContent() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const apiUrl = `/api/user/${encodeURIComponent(id)}/add-certificates`;
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    };
+  }, [imagePreviewUrl]);
 
   const loadCertificates = useCallback(async () => {
     if (!id) {
@@ -116,6 +136,54 @@ function AddCertificatesContent() {
     if (success) setSuccess(null);
   }
 
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setError(null);
+    setSuccess(null);
+
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+      setImagePreviewUrl(null);
+    }
+
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+
+    if (file.size > MAX_FILE_BYTES) {
+      setError("Certificate file must be 5 MB or smaller.");
+      e.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
+
+    const isImage = file.type.startsWith("image/");
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+    if (!isImage && !isPdf) {
+      setError("Please upload a PDF or image file (PNG, JPG, JPEG, WEBP).");
+      e.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
+
+    setSelectedFile(file);
+    if (isImage) {
+      setImagePreviewUrl(URL.createObjectURL(file));
+    }
+  }
+
+  function clearSelectedFile() {
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+      setImagePreviewUrl(null);
+    }
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
@@ -134,16 +202,24 @@ function AddCertificatesContent() {
     setSubmitting(true);
 
     try {
-      const payload = {
-        title: form.title.trim(),
-        issuer: form.issuer.trim(),
-        issueDate: form.issueDate || undefined,
-        credentialId: form.credentialId.trim() || undefined,
-        credentialUrl: form.credentialUrl.trim() || undefined,
-        description: form.description.trim() || undefined,
-      };
+      const fd = new FormData();
+      fd.append("title", form.title.trim());
+      fd.append("issuer", form.issuer.trim());
+      if (form.issueDate) fd.append("issueDate", form.issueDate);
+      if (form.credentialId.trim()) {
+        fd.append("credentialId", form.credentialId.trim());
+      }
+      if (form.credentialUrl.trim()) {
+        fd.append("credentialUrl", form.credentialUrl.trim());
+      }
+      if (form.description.trim()) {
+        fd.append("description", form.description.trim());
+      }
+      if (selectedFile) {
+        fd.append("certificateFile", selectedFile);
+      }
 
-      const res = await axios.post(apiUrl, payload, { withCredentials: true });
+      const res = await axios.post(apiUrl, fd, { withCredentials: true });
       const created: CertificateItem | undefined = res.data?.certificate;
 
       if (created) {
@@ -151,6 +227,7 @@ function AddCertificatesContent() {
       }
 
       setForm(INITIAL_FORM);
+      clearSelectedFile();
       setSuccess(res.data?.message || "Certificate added successfully.");
     } catch (err) {
       if (axios.isAxiosError(err)) {
@@ -168,7 +245,6 @@ function AddCertificatesContent() {
 
   return (
     <div className="space-y-8">
-      {/* Add Certificate Form Card */}
       <div className="rounded-3xl border border-slate-800 bg-slate-900/85 p-7 shadow-2xl shadow-black/60 backdrop-blur-xl sm:p-10">
         <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -179,7 +255,7 @@ function AddCertificatesContent() {
               Add Certificate
             </h1>
             <p className="mt-2 text-sm text-slate-400">
-              Showcase verified credentials, courses, and certifications on your portfolio.
+              Upload a PDF or image certificate, or link an external credential URL.
             </p>
           </div>
 
@@ -193,7 +269,6 @@ function AddCertificatesContent() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Title & Issuer */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
@@ -234,7 +309,6 @@ function AddCertificatesContent() {
             </div>
           </div>
 
-          {/* Issue Date & Credential ID */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
@@ -272,13 +346,68 @@ function AddCertificatesContent() {
             </div>
           </div>
 
-          {/* Credential URL */}
+          {/* PDF or Image Upload */}
+          <div>
+            <label
+              htmlFor="certificateFile"
+              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
+            >
+              Certificate File (PDF or Image, max 5 MB)
+            </label>
+            <div className="rounded-2xl border border-dashed border-slate-700 bg-[#050811]/80 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <input
+                  ref={fileInputRef}
+                  id="certificateFile"
+                  name="certificateFile"
+                  type="file"
+                  accept=".pdf,image/png,image/jpeg,image/jpg,image/webp"
+                  onChange={handleFileChange}
+                  className="text-xs text-slate-300 file:mr-4 file:rounded-lg file:border file:border-cyan-400/40 file:bg-cyan-500/15 file:px-3.5 file:py-2 file:font-semibold file:text-cyan-200 hover:file:bg-cyan-500/25"
+                />
+                {selectedFile && (
+                  <button
+                    type="button"
+                    onClick={clearSelectedFile}
+                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-rose-400/50 hover:text-rose-200"
+                  >
+                    Remove file
+                  </button>
+                )}
+              </div>
+
+              {selectedFile && (
+                <div className="mt-3 flex items-center gap-4">
+                  {imagePreviewUrl ? (
+                    <img
+                      src={imagePreviewUrl}
+                      alt="Certificate preview"
+                      className="h-16 w-24 rounded-lg border border-slate-700 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-24 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 font-mono text-xs font-bold text-cyan-300">
+                      PDF
+                    </div>
+                  )}
+                  <div className="min-w-0 text-xs">
+                    <p className="truncate font-semibold text-slate-200">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-slate-400">
+                      {formatSize(selectedFile.size)}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div>
             <label
               htmlFor="credentialUrl"
               className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
             >
-              Credential URL
+              Credential URL (optional)
             </label>
             <input
               id="credentialUrl"
@@ -291,7 +420,6 @@ function AddCertificatesContent() {
             />
           </div>
 
-          {/* Description */}
           <div>
             <label
               htmlFor="description"
@@ -341,7 +469,6 @@ function AddCertificatesContent() {
         </form>
       </div>
 
-      {/* Existing Certificates Preview */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Your Certificates</h2>
@@ -383,16 +510,29 @@ function AddCertificatesContent() {
                     {cert.description}
                   </p>
                 )}
-                {cert.credentialUrl && (
-                  <a
-                    href={ensureUrl(cert.credentialUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-block text-xs font-semibold text-cyan-300 hover:underline"
-                  >
-                    Verify Credential ↗
-                  </a>
-                )}
+
+                <div className="mt-3 flex flex-wrap gap-4 text-xs font-semibold">
+                  {cert.fileUrl && (
+                    <a
+                      href={cert.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-emerald-300 hover:underline"
+                    >
+                      View {cert.mimeType === "application/pdf" ? "PDF" : "Image"} ↗
+                    </a>
+                  )}
+                  {cert.credentialUrl && (
+                    <a
+                      href={ensureUrl(cert.credentialUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-300 hover:underline"
+                    >
+                      Verify Credential ↗
+                    </a>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -425,7 +565,6 @@ export default function AddCertificatesPage() {
       onMouseMove={handleMouseMove}
       className="relative min-h-screen overflow-x-hidden bg-[#070b14] text-slate-100 selection:bg-cyan-500/30"
     >
-      {/* Background Shapes & Floating Coding Icons */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
           className="absolute -top-24 -left-24 h-80 w-80 rounded-full bg-cyan-500/15 blur-3xl transition-transform duration-300"

@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 
-const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "session";
+const TOKEN_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "token";
 
-function clearSessionCookie(res: NextResponse) {
+function clearAuthCookie(res: NextResponse, name: string) {
   res.cookies.set({
-    name: SESSION_COOKIE_NAME,
+    name,
     value: "",
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 0, // expires immediately
+    maxAge: 0,
+    expires: new Date(0),
   });
 }
 
@@ -20,7 +22,12 @@ export async function POST() {
       { status: 200 }
     );
 
-    clearSessionCookie(response);
+    // Clear the JWT cookie your auth helper reads, plus legacy "session" if ever used
+    clearAuthCookie(response, TOKEN_COOKIE_NAME);
+    if (TOKEN_COOKIE_NAME !== "session") {
+      clearAuthCookie(response, "session");
+    }
+
     return response;
   } catch (error) {
     console.error("Logout error:", error);

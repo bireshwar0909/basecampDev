@@ -14,7 +14,7 @@ type RouteContext = {
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "session";
 
 const PUBLIC_USER_FIELDS =
-  "_id username isVerified firstName lastName description dob githubLink linkedinLink createdAt";
+  "_id username email isVerified firstName lastName description dob phoneNumber githubLink linkedinLink createdAt";
 
 interface AuthPayload {
   userId?: string;
@@ -68,7 +68,6 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
     await connect();
 
-    // 1. Fetch public user details
     const user = await User.findOne({ username: normalizedUsername })
       .select(PUBLIC_USER_FIELDS)
       .lean();
@@ -81,18 +80,38 @@ export async function GET(req: NextRequest, context: RouteContext) {
     }
 
     const userId = user._id;
+    const ownerIdStr = String(userId);
 
-    // 2. Fetch related collections in parallel
-    const [projects, certificates, feedbacks, resume, isOwner] =
+    const [projects, rawCertificates, feedbacks, resume, isOwner] =
       await Promise.all([
         Project.find({ userId }).sort({ createdAt: -1 }).lean(),
-        Certificate.find({ userId }).sort({ createdAt: -1 }).lean(),
+        Certificate.find({ userId })
+          .select(
+            "+fileData title issuer issueDate credentialId credentialUrl description fileName mimeType fileSize createdAt updatedAt"
+          )
+          .sort({ createdAt: -1 })
+          .lean(),
         Feedback.find({ targetUserId: userId }).sort({ createdAt: -1 }).lean(),
         Resume.findOne({ userId })
           .select("title fileUrl fileName updatedAt")
           .lean(),
-        checkIsOwner(req, String(userId), user.username),
+        checkIsOwner(req, ownerIdStr, user.username),
       ]);
+
+    const certificates = rawCertificates.map((cert) => {
+      const certId = String(cert._id);
+      const hasFile = Boolean(cert.fileData || cert.fileName || cert.mimeType);
+      const { fileData: _omit, ...rest } = cert as Record<string, unknown>;
+      return {
+        ...rest,
+        _id: certId,
+        id: certId,
+        hasFile,
+        fileUrl: hasFile
+          ? `/api/user/${encodeURIComponent(ownerIdStr)}/certificates/${encodeURIComponent(certId)}/file`
+          : "",
+      };
+    });
 
     return NextResponse.json(
       {
@@ -100,8 +119,10 @@ export async function GET(req: NextRequest, context: RouteContext) {
         isOwner,
         user: {
           ...user,
-          _id: String(user._id),
-          id: String(user._id),
+          _id: ownerIdStr,
+          id: ownerIdStr,
+          email: user.email ?? "",
+          phoneNumber: user.phoneNumber ?? "",
           description: user.description ?? "",
           resumeUrl: resume?.fileUrl ?? "",
           resumeTitle: resume?.title ?? "",
@@ -110,7 +131,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
         },
         projects,
         certificates,
-        experiences: [], // Swap in Experience.find({ userId }) once you wire the Experience model
+        experiences: [],
         feedbacks,
         resume: resume || null,
       },

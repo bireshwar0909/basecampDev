@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
-import path from "path";
-import { mkdir, writeFile } from "fs/promises";
 import { connect } from "@/dbConfig/dbConfig";
 import { User } from "@/models/userModel";
 import { Resume } from "@/models/resumeModel";
@@ -19,7 +17,7 @@ interface TokenPayload {
 }
 
 const PROFILE_FIELDS =
-  "username email isVerified firstName lastName dob phoneNumber githubLink linkedinLink";
+  "username email isVerified firstName lastName description dob phoneNumber githubLink linkedinLink updatedAt";
 
 const ALLOWED_RESUME_TYPES = new Set([
   "application/pdf",
@@ -37,7 +35,10 @@ async function authorizeOwner(req: NextRequest, targetId: string) {
     };
   }
 
-  const token = req.cookies.get("token")?.value;
+  const token =
+    req.cookies.get("token")?.value ||
+    req.cookies.get(process.env.SESSION_COOKIE_NAME || "session")?.value;
+
   if (!token) {
     return {
       ok: false as const,
@@ -45,7 +46,7 @@ async function authorizeOwner(req: NextRequest, targetId: string) {
     };
   }
 
-  const secret = process.env.TOKEN_SECRET;
+  const secret = process.env.TOKEN_SECRET || process.env.JWT_SECRET;
   if (!secret) {
     return {
       ok: false as const,
@@ -103,22 +104,11 @@ async function authorizeOwner(req: NextRequest, targetId: string) {
   return { ok: true as const, userId: targetId };
 }
 
-function buildUserResponse(
-  user: Record<string, unknown>,
-  resume: {
-    fileUrl?: string;
-    title?: string;
-    fileName?: string;
-    updatedAt?: Date;
-  } | null
-) {
-  return {
-    ...user,
-    resumeUrl: resume?.fileUrl || "",
-    resumeTitle: resume?.title || "",
-    resumeFileName: resume?.fileName || "",
-    resumeUpdatedAt: resume?.updatedAt || null,
-  };
+function parseOptionalDate(value: unknown): Date | null | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? "invalid" : parsed;
 }
 
 export async function GET(req: NextRequest, context: RouteContext) {
@@ -130,7 +120,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const [user, resume] = await Promise.all([
       User.findById(id).select(PROFILE_FIELDS).lean(),
       Resume.findOne({ userId: id })
-        .select("title fileUrl fileName updatedAt")
+        .select("title fileUrl fileName mimeType fileSize updatedAt")
         .lean(),
     ]);
 
@@ -141,13 +131,20 @@ export async function GET(req: NextRequest, context: RouteContext) {
     return NextResponse.json(
       {
         success: true,
-        user: buildUserResponse(user as Record<string, unknown>, resume),
+        user: {
+          ...user,
+          id: String(user._id),
+          description: user.description ?? "",
+          resumeUrl: resume?.fileUrl ?? "",
+          resumeTitle: resume?.title ?? "",
+          resumeFileName: resume?.fileName ?? "",
+        },
         resume: resume || null,
       },
       { status: 200 }
     );
   } catch (error) {
-    console.error("GET edit-profile error:", error);
+    console.error("GET /api/user/[id]/edit-profile error:", error);
     return NextResponse.json(
       { error: "Failed to load profile." },
       { status: 500 }
@@ -176,34 +173,29 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
 
       const firstName = getString("firstName");
       const lastName = getString("lastName");
+      const description = getString("description");
       const phoneNumber = getString("phoneNumber");
       const githubLink = getString("githubLink");
       const linkedinLink = getString("linkedinLink");
-      const dob = getString("dob");
       const resumeTitle = getString("resumeTitle");
       const resumeUrlField = getString("resumeUrl");
       const resumeFile = formData.get("resume");
 
+      const dob = parseOptionalDate(getString("dob"));
+      if (dob === "invalid") {
+        return NextResponse.json(
+          { error: "Invalid date of birth." },
+          { status: 400 }
+        );
+      }
+
       if (firstName !== undefined) updates.firstName = firstName.trim();
       if (lastName !== undefined) updates.lastName = lastName.trim();
+      if (description !== undefined) updates.description = description.trim();
+      if (dob !== undefined) updates.dob = dob;
       if (phoneNumber !== undefined) updates.phoneNumber = phoneNumber.trim();
       if (githubLink !== undefined) updates.githubLink = githubLink.trim();
       if (linkedinLink !== undefined) updates.linkedinLink = linkedinLink.trim();
-
-      if (dob !== undefined) {
-        if (dob === "") {
-          updates.dob = null;
-        } else {
-          const parsedDob = new Date(dob);
-          if (Number.isNaN(parsedDob.getTime())) {
-            return NextResponse.json(
-              { error: "Invalid date of birth." },
-              { status: 400 }
-            );
-          }
-          updates.dob = parsedDob;
-        }
-      }
 
       if (resumeFile instanceof File && resumeFile.size > 0) {
         if (resumeFile.size > MAX_RESUME_SIZE_BYTES) {
@@ -213,39 +205,32 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
           );
         }
 
-        if (
-          resumeFile.type &&
-          !ALLOWED_RESUME_TYPES.has(resumeFile.type)
-        ) {
+        if (resumeFile.type && !ALLOWED_RESUME_TYPES.has(resumeFile.type)) {
           return NextResponse.json(
             { error: "Only PDF, DOC, or DOCX resume files are allowed." },
             { status: 400 }
           );
         }
 
-        const safeName = resumeFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const fileName = `${id}-${Date.now()}-${safeName}`;
-        const uploadDir = path.join(process.cwd(), "public", "uploads", "resumes");
-        await mkdir(uploadDir, { recursive: true });
-
         const bytes = await resumeFile.arrayBuffer();
-        await writeFile(path.join(uploadDir, fileName), Buffer.from(bytes));
-
-        const publicFileUrl = `/uploads/resumes/${fileName}`;
+        const fileBuffer = Buffer.from(bytes);
 
         resumeDoc = await Resume.findOneAndUpdate(
           { userId: id },
           {
             $set: {
               title: resumeTitle?.trim() || "My Resume",
-              fileUrl: publicFileUrl,
+              fileUrl: `/api/user/${id}/resume`,
               fileName: resumeFile.name,
               mimeType: resumeFile.type || "application/pdf",
               fileSize: resumeFile.size,
+              data: fileBuffer,
             },
           },
           { upsert: true, new: true, runValidators: true }
-        ).lean();
+        )
+          .select("title fileUrl fileName mimeType fileSize updatedAt")
+          .lean();
         resumeUpdated = true;
       } else if (resumeUrlField !== undefined) {
         const trimmedUrl = resumeUrlField.trim();
@@ -261,9 +246,12 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
                 title: resumeTitle?.trim() || "My Resume",
                 fileUrl: trimmedUrl,
               },
+              $unset: { data: "" },
             },
             { upsert: true, new: true, runValidators: true }
-          ).lean();
+          )
+            .select("title fileUrl fileName mimeType fileSize updatedAt")
+            .lean();
           resumeUpdated = true;
         }
       }
@@ -276,6 +264,9 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
       if (typeof body.lastName === "string") {
         updates.lastName = body.lastName.trim();
       }
+      if (typeof body.description === "string") {
+        updates.description = body.description.trim();
+      }
       if (typeof body.phoneNumber === "string") {
         updates.phoneNumber = body.phoneNumber.trim();
       }
@@ -286,20 +277,14 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
         updates.linkedinLink = body.linkedinLink.trim();
       }
 
-      if (body.dob !== undefined) {
-        if (body.dob === null || body.dob === "") {
-          updates.dob = null;
-        } else {
-          const parsedDob = new Date(body.dob);
-          if (Number.isNaN(parsedDob.getTime())) {
-            return NextResponse.json(
-              { error: "Invalid date of birth." },
-              { status: 400 }
-            );
-          }
-          updates.dob = parsedDob;
-        }
+      const dob = parseOptionalDate(body.dob);
+      if (dob === "invalid") {
+        return NextResponse.json(
+          { error: "Invalid date of birth." },
+          { status: 400 }
+        );
       }
+      if (dob !== undefined) updates.dob = dob;
 
       if (body.resumeUrl !== undefined) {
         const trimmedUrl =
@@ -309,25 +294,31 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
           await Resume.findOneAndDelete({ userId: id });
           resumeDoc = null;
           resumeUpdated = true;
-        } else {
+        } else if (
+          /^https?:\/\//i.test(trimmedUrl) ||
+          trimmedUrl.startsWith("/api/user/")
+        ) {
+          const updateOp: Record<string, unknown> = {
+            $set: {
+              title:
+                typeof body.resumeTitle === "string" && body.resumeTitle.trim()
+                  ? body.resumeTitle.trim()
+                  : "My Resume",
+              fileUrl: trimmedUrl,
+            },
+          };
+
+          if (/^https?:\/\//i.test(trimmedUrl)) {
+            updateOp.$unset = { data: "" };
+          }
+
           resumeDoc = await Resume.findOneAndUpdate(
             { userId: id },
-            {
-              $set: {
-                title:
-                  typeof body.resumeTitle === "string" && body.resumeTitle.trim()
-                    ? body.resumeTitle.trim()
-                    : "My Resume",
-                fileUrl: trimmedUrl,
-                fileName:
-                  typeof body.resumeFileName === "string" &&
-                  body.resumeFileName.trim()
-                    ? body.resumeFileName.trim()
-                    : undefined,
-              },
-            },
+            updateOp,
             { upsert: true, new: true, runValidators: true }
-          ).lean();
+          )
+            .select("title fileUrl fileName mimeType fileSize updatedAt")
+            .lean();
           resumeUpdated = true;
         }
       }
@@ -335,7 +326,7 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
 
     if (Object.keys(updates).length === 0 && !resumeUpdated) {
       return NextResponse.json(
-        { error: "No valid profile fields or resume provided to update." },
+        { error: "No valid profile fields provided to update." },
         { status: 400 }
       );
     }
@@ -351,9 +342,13 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
             .lean()
         : await User.findById(id).select(PROFILE_FIELDS).lean();
 
+    if (!updatedUser) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+
     if (!resumeUpdated) {
       resumeDoc = await Resume.findOne({ userId: id })
-        .select("title fileUrl fileName updatedAt")
+        .select("title fileUrl fileName mimeType fileSize updatedAt")
         .lean();
     }
 
@@ -361,10 +356,14 @@ async function updateProfile(req: NextRequest, context: RouteContext) {
       {
         success: true,
         message: "Profile updated successfully.",
-        user: buildUserResponse(
-          updatedUser as Record<string, unknown>,
-          resumeDoc
-        ),
+        user: {
+          ...updatedUser,
+          id: String(updatedUser._id),
+          description: updatedUser.description ?? "",
+          resumeUrl: resumeDoc?.fileUrl ?? "",
+          resumeTitle: resumeDoc?.title ?? "",
+          resumeFileName: resumeDoc?.fileName ?? "",
+        },
         resume: resumeDoc || null,
       },
       { status: 200 }

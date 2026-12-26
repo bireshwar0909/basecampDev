@@ -8,17 +8,19 @@ import axios from "axios";
 interface ProfileFormData {
   firstName: string;
   lastName: string;
+  description: string;
   dob: string; // YYYY-MM-DD for <input type="date" />
   phoneNumber: string;
   githubLink: string;
   linkedinLink: string;
   resumeTitle: string;
-  resumeUrl: string;
+  resumeUrl: string; // Strictly for user-entered external links
 }
 
 const INITIAL_FORM: ProfileFormData = {
   firstName: "",
   lastName: "",
+  description: "",
   dob: "",
   phoneNumber: "",
   githubLink: "",
@@ -43,6 +45,11 @@ function formatDateForInput(raw?: string | Date | null): string {
   return date.toISOString().split("T")[0];
 }
 
+function isExternalUrl(url?: string): boolean {
+  if (!url) return false;
+  return /^https?:\/\//i.test(url.trim());
+}
+
 function EditProfileContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -52,7 +59,9 @@ function EditProfileContent() {
   const [form, setForm] = useState<ProfileFormData>(INITIAL_FORM);
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
+  const [existingResumeUrl, setExistingResumeUrl] = useState<string>("");
   const [existingResumeFileName, setExistingResumeFileName] = useState<string>("");
+  const [removeResume, setRemoveResume] = useState<boolean>(false);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -76,18 +85,23 @@ function EditProfileContent() {
       const user = res.data?.user;
 
       if (user) {
+        const savedResumeUrl = user.resumeUrl || "";
         setUsername(user.username || "");
         setEmail(user.email || "");
+        setExistingResumeUrl(savedResumeUrl);
         setExistingResumeFileName(user.resumeFileName || "");
+        setRemoveResume(false);
         setForm({
           firstName: user.firstName || "",
           lastName: user.lastName || "",
+          description: user.description || "",
           dob: formatDateForInput(user.dob),
           phoneNumber: user.phoneNumber || "",
           githubLink: user.githubLink || "",
           linkedinLink: user.linkedinLink || "",
           resumeTitle: user.resumeTitle || "",
-          resumeUrl: user.resumeUrl || "",
+          // Keep the link input empty for uploaded files (/uploads/...)
+          resumeUrl: isExternalUrl(savedResumeUrl) ? savedResumeUrl : "",
         });
       }
     } catch (err) {
@@ -117,9 +131,14 @@ function EditProfileContent() {
     loadProfile();
   }, [loadProfile]);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "resumeUrl" && value.trim()) {
+      setRemoveResume(false);
+    }
     if (error) setError(null);
     if (success) setSuccess(null);
   }
@@ -139,8 +158,15 @@ function EditProfileContent() {
     }
 
     setResumeFile(file);
+    setRemoveResume(false);
     if (!form.resumeTitle.trim()) {
-      setForm((prev) => ({ ...prev, resumeTitle: file.name.replace(/\.[^/.]+$/, "") }));
+      setForm((prev) => ({
+        ...prev,
+        resumeTitle: file.name.replace(/\.[^/.]+$/, ""),
+        resumeUrl: "",
+      }));
+    } else {
+      setForm((prev) => ({ ...prev, resumeUrl: "" }));
     }
     if (error) setError(null);
     if (success) setSuccess(null);
@@ -155,7 +181,9 @@ function EditProfileContent() {
 
   function handleRemoveResume() {
     setResumeFile(null);
+    setExistingResumeUrl("");
     setExistingResumeFileName("");
+    setRemoveResume(true);
     setForm((prev) => ({ ...prev, resumeUrl: "", resumeTitle: "" }));
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -179,6 +207,12 @@ function EditProfileContent() {
       return;
     }
 
+    const trimmedResumeUrl = form.resumeUrl.trim();
+    if (!resumeFile && trimmedResumeUrl && !isExternalUrl(trimmedResumeUrl)) {
+      setError("Resume link must start with https:// or http://.");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -188,6 +222,7 @@ function EditProfileContent() {
         const formData = new FormData();
         formData.append("firstName", form.firstName.trim());
         formData.append("lastName", form.lastName.trim());
+        formData.append("description", form.description.trim());
         formData.append("dob", form.dob || "");
         formData.append("phoneNumber", form.phoneNumber.trim());
         formData.append("githubLink", form.githubLink.trim());
@@ -197,27 +232,38 @@ function EditProfileContent() {
 
         res = await axios.patch(apiUrl, formData, { withCredentials: true });
       } else {
-        const payload = {
+        const payload: Record<string, string | null> = {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
+          description: form.description.trim(),
           dob: form.dob || null,
           phoneNumber: form.phoneNumber.trim(),
           githubLink: form.githubLink.trim(),
           linkedinLink: form.linkedinLink.trim(),
-          resumeUrl: form.resumeUrl.trim(),
-          resumeTitle: form.resumeTitle.trim() || "My Resume",
         };
+
+        // Only touch the Resume model if the user explicitly removed it or entered a link
+        if (removeResume) {
+          payload.resumeUrl = "";
+        } else if (trimmedResumeUrl) {
+          payload.resumeUrl = trimmedResumeUrl;
+          payload.resumeTitle = form.resumeTitle.trim() || "My Resume";
+        }
 
         res = await axios.patch(apiUrl, payload, { withCredentials: true });
       }
 
       const updatedUser = res.data?.user;
       if (updatedUser) {
+        const savedResumeUrl = updatedUser.resumeUrl || "";
+        setExistingResumeUrl(savedResumeUrl);
         setExistingResumeFileName(updatedUser.resumeFileName || "");
+        setRemoveResume(false);
         setForm((prev) => ({
           ...prev,
-          resumeUrl: updatedUser.resumeUrl || "",
+          description: updatedUser.description ?? prev.description,
           resumeTitle: updatedUser.resumeTitle || "",
+          resumeUrl: isExternalUrl(savedResumeUrl) ? savedResumeUrl : "",
         }));
       }
 
@@ -257,7 +303,7 @@ function EditProfileContent() {
             Edit Profile
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            Update your personal details, social links, and resume.
+            Update your personal details, description, social links, and resume.
             {email && (
               <span className="mt-1 block font-mono text-xs text-slate-500">
                 Signed in as {email}
@@ -325,6 +371,25 @@ function EditProfileContent() {
                 className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50"
               />
             </div>
+          </div>
+
+          {/* Description */}
+          <div>
+            <label
+              htmlFor="description"
+              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
+            >
+              Description
+            </label>
+            <textarea
+              id="description"
+              name="description"
+              rows={3}
+              value={form.description}
+              onChange={handleChange}
+              placeholder="Write a short bio about yourself, your skills, or what you build..."
+              className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50"
+            />
           </div>
 
           {/* DOB & Phone Number */}
@@ -404,18 +469,18 @@ function EditProfileContent() {
           </div>
 
           {/* Resume Upload / Replace Section */}
-          <div className="rounded-2xl border border-slate-800 bg-[#050811]/70 p-5 space-y-4">
+          <div className="space-y-4 rounded-2xl border border-slate-800 bg-[#050811]/70 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-mono text-xs uppercase tracking-wider text-cyan-300">
                   Resume
                 </h2>
                 <p className="mt-1 text-xs text-slate-400">
-                  Upload a PDF, DOC, or DOCX (max 5 MB), or paste a link to replace your resume.
+                  Upload a PDF, DOC, or DOCX (max 5 MB), or paste your own link below.
                 </p>
               </div>
 
-              {(form.resumeUrl || resumeFile) && (
+              {(existingResumeUrl || resumeFile) && (
                 <button
                   type="button"
                   onClick={handleRemoveResume}
@@ -427,18 +492,18 @@ function EditProfileContent() {
             </div>
 
             {/* Current Resume Indicator */}
-            {form.resumeUrl && !resumeFile && (
+            {existingResumeUrl && !resumeFile && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-slate-200">
                     {existingResumeFileName || form.resumeTitle || "Current Resume"}
                   </p>
                   <p className="truncate font-mono text-[11px] text-slate-500">
-                    {form.resumeUrl}
+                    {existingResumeUrl}
                   </p>
                 </div>
                 <a
-                  href={form.resumeUrl}
+                  href={existingResumeUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="shrink-0 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20"
@@ -493,7 +558,7 @@ function EditProfileContent() {
                   htmlFor="resumeFile"
                   className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-slate-300"
                 >
-                  {form.resumeUrl ? "Replace File" : "Upload File"}
+                  {existingResumeUrl ? "Replace File" : "Upload File"}
                 </label>
                 <input
                   ref={fileInputRef}

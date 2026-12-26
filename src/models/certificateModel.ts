@@ -8,6 +8,13 @@ export interface ICertificate extends Document {
   credentialId?: string;
   credentialUrl?: string;
   description?: string;
+
+  // Uploaded PDF or image file stored in MongoDB
+  fileName?: string;
+  mimeType?: string;
+  fileSize?: number;
+  fileData?: Buffer;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,9 +33,15 @@ const CertificateSchema = new Schema<ICertificate>(
     credentialId: { type: String, trim: true },
     credentialUrl: { type: String, trim: true },
     description: { type: String, trim: true },
+
+    fileName: { type: String, trim: true },
+    mimeType: { type: String, trim: true },
+    fileSize: { type: Number },
+    fileData: { type: Buffer, select: false }, // excluded from list queries by default
   },
   { timestamps: true }
 );
 
 export const Certificate =
-  models.Certificate || mongoose.model<ICertificate>("Certificate", CertificateSchema);
+  models.Certificate ||
+  mongoose.model<ICertificate>("Certificate", CertificateSchema);

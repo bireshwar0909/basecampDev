@@ -7,6 +7,7 @@ export interface IResume extends Document {
   fileName?: string;
   mimeType?: string;
   fileSize?: number;
+  data?: Buffer;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -17,7 +18,7 @@ const ResumeSchema = new Schema<IResume>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      unique: true, // one active resume per user; remove `unique: true` if you want multiple versions
+      unique: true,
       index: true,
     },
     title: {
@@ -42,6 +43,10 @@ const ResumeSchema = new Schema<IResume>(
     fileSize: {
       type: Number,
       min: 0,
+    },
+    data: {
+      type: Buffer,
+      select: false, // keeps normal profile queries light; only selected in the resume download/view route
     },
   },
   { timestamps: true }

@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
-import path from "path";
-import { mkdir, writeFile } from "fs/promises";
 import { connect } from "@/dbConfig/dbConfig";
 import { User } from "@/models/userModel";
 import { Resume } from "@/models/resumeModel";
@@ -181,34 +179,25 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           );
         }
 
-        const safeName = resumeFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const fileName = `${userId}-${Date.now()}-${safeName}`;
-        const uploadDir = path.join(
-          process.cwd(),
-          "public",
-          "uploads",
-          "resumes"
-        );
-        await mkdir(uploadDir, { recursive: true });
-
         const bytes = await resumeFile.arrayBuffer();
-        await writeFile(path.join(uploadDir, fileName), Buffer.from(bytes));
-
-        const publicFileUrl = `/uploads/resumes/${fileName}`;
+        const fileBuffer = Buffer.from(bytes);
 
         resumeDoc = await Resume.findOneAndUpdate(
           { userId },
           {
             $set: {
               title: resumeTitle?.trim() || "My Resume",
-              fileUrl: publicFileUrl,
+              fileUrl: `/api/user/${userId}/resume`,
               fileName: resumeFile.name,
               mimeType: resumeFile.type || "application/pdf",
               fileSize: resumeFile.size,
+              data: fileBuffer,
             },
           },
           { upsert: true, new: true, runValidators: true }
-        ).lean();
+        )
+          .select("title fileUrl fileName mimeType fileSize updatedAt")
+          .lean();
         resumeUpdated = true;
       } else if (resumeUrlField !== undefined) {
         const trimmedUrl = resumeUrlField.trim();
@@ -217,16 +206,23 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           resumeDoc = null;
           resumeUpdated = true;
         } else {
-          resumeDoc = await Resume.findOneAndUpdate(
-            { userId },
-            {
-              $set: {
-                title: resumeTitle?.trim() || "My Resume",
-                fileUrl: trimmedUrl,
-              },
+          const updateOp: Record<string, unknown> = {
+            $set: {
+              title: resumeTitle?.trim() || "My Resume",
+              fileUrl: trimmedUrl,
             },
-            { upsert: true, new: true, runValidators: true }
-          ).lean();
+          };
+          if (/^https?:\/\//i.test(trimmedUrl)) {
+            updateOp.$unset = { data: "" };
+          }
+
+          resumeDoc = await Resume.findOneAndUpdate({ userId }, updateOp, {
+            upsert: true,
+            new: true,
+            runValidators: true,
+          })
+            .select("title fileUrl fileName mimeType fileSize updatedAt")
+            .lean();
           resumeUpdated = true;
         }
       }
@@ -279,25 +275,31 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           resumeDoc = null;
           resumeUpdated = true;
         } else {
-          resumeDoc = await Resume.findOneAndUpdate(
-            { userId },
-            {
-              $set: {
-                title:
-                  typeof body.resumeTitle === "string" &&
-                  body.resumeTitle.trim()
-                    ? body.resumeTitle.trim()
-                    : "My Resume",
-                fileUrl: trimmedUrl,
-                fileName:
-                  typeof body.resumeFileName === "string" &&
-                  body.resumeFileName.trim()
-                    ? body.resumeFileName.trim()
-                    : undefined,
-              },
+          const updateOp: Record<string, unknown> = {
+            $set: {
+              title:
+                typeof body.resumeTitle === "string" &&
+                body.resumeTitle.trim()
+                  ? body.resumeTitle.trim()
+                  : "My Resume",
+              fileUrl: trimmedUrl,
+              ...(typeof body.resumeFileName === "string" &&
+              body.resumeFileName.trim()
+                ? { fileName: body.resumeFileName.trim() }
+                : {}),
             },
-            { upsert: true, new: true, runValidators: true }
-          ).lean();
+          };
+          if (/^https?:\/\//i.test(trimmedUrl)) {
+            updateOp.$unset = { data: "" };
+          }
+
+          resumeDoc = await Resume.findOneAndUpdate({ userId }, updateOp, {
+            upsert: true,
+            new: true,
+            runValidators: true,
+          })
+            .select("title fileUrl fileName mimeType fileSize updatedAt")
+            .lean();
           resumeUpdated = true;
         }
       }
@@ -333,7 +335,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     if (!resumeUpdated) {
       resumeDoc = await Resume.findOne({ userId })
-        .select("title fileUrl fileName updatedAt")
+        .select("title fileUrl fileName mimeType fileSize updatedAt")
         .lean();
     }
 

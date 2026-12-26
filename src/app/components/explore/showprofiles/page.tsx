@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import axios from "axios";
 
 const TARGET_SPOTLIGHT_COUNT = 5;
@@ -11,6 +12,9 @@ const ROUTES = {
   login: "/components/account/login",
   allProfiles: "/components/explore/show-all-profiles",
   apiShowProfiles: "/api/explore/showprofiles",
+  apiIsAuthenticated: "/components/account/isauthenticated",
+  publicView: (username: string) =>
+    `/components/explore/public-view/${encodeURIComponent(username)}/view`,
 };
 
 interface ProjectPreview {
@@ -193,6 +197,26 @@ function buildSpotlightUsers(rawUsers: ExploreUser[]): ExploreUser[] {
   return [...trimmed, ...filler];
 }
 
+function extractUsernameFromAuthResponse(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const obj = payload as Record<string, unknown>;
+  const dataObj =
+    obj.data && typeof obj.data === "object"
+      ? (obj.data as Record<string, unknown>)
+      : null;
+  const userObj =
+    obj.user && typeof obj.user === "object"
+      ? (obj.user as Record<string, unknown>)
+      : null;
+
+  const candidate =
+    dataObj?.username ?? userObj?.username ?? obj.username ?? null;
+
+  return typeof candidate === "string" && candidate.trim()
+    ? candidate.trim()
+    : null;
+}
+
 function ProfileAvatar({
   user,
   index,
@@ -259,9 +283,29 @@ function ProfileAvatar({
 }
 
 export default function ShowProfilesPage() {
+  const router = useRouter();
+
   const [users, setUsers] = useState<ExploreUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [revealedCount, setRevealedCount] = useState(0);
+
+  const [loggedInUsername, setLoggedInUsername] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [navigatingProfile, setNavigatingProfile] = useState(false);
+
+  const fetchCurrentSession = useCallback(async () => {
+    setCheckingSession(true);
+    try {
+      const res = await axios.get(ROUTES.apiIsAuthenticated, {
+        withCredentials: true,
+      });
+      setLoggedInUsername(extractUsernameFromAuthResponse(res.data));
+    } catch {
+      setLoggedInUsername(null);
+    } finally {
+      setCheckingSession(false);
+    }
+  }, []);
 
   const fetchRandomProfiles = useCallback(async () => {
     setLoading(true);
@@ -283,8 +327,9 @@ export default function ShowProfilesPage() {
   }, []);
 
   useEffect(() => {
+    fetchCurrentSession();
     fetchRandomProfiles();
-  }, [fetchRandomProfiles]);
+  }, [fetchCurrentSession, fetchRandomProfiles]);
 
   // Staggered pop-up effect as each user card enters
   useEffect(() => {
@@ -302,6 +347,32 @@ export default function ShowProfilesPage() {
 
     return () => timers.forEach(clearTimeout);
   }, [loading, users]);
+
+  const handleVisitYourProfile = useCallback(async () => {
+    setNavigatingProfile(true);
+    try {
+      if (loggedInUsername) {
+        router.push(ROUTES.publicView(loggedInUsername));
+        return;
+      }
+
+      const res = await axios.get(ROUTES.apiIsAuthenticated, {
+        withCredentials: true,
+      });
+      const username = extractUsernameFromAuthResponse(res.data);
+
+      if (username) {
+        setLoggedInUsername(username);
+        router.push(ROUTES.publicView(username));
+      } else {
+        router.push(ROUTES.login);
+      }
+    } catch {
+      router.push(ROUTES.login);
+    } finally {
+      setNavigatingProfile(false);
+    }
+  }, [loggedInUsername, router]);
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#070b14] text-slate-100 selection:bg-cyan-500/30">
@@ -352,7 +423,7 @@ export default function ShowProfilesPage() {
               href={ROUTES.login}
               className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900/80 px-5 py-3 text-sm font-semibold text-slate-200 backdrop-blur-md transition-colors hover:border-cyan-400/60 hover:text-white"
             >
-              Log In.
+              Log In
             </Link>
           </div>
         </section>
@@ -511,17 +582,29 @@ export default function ShowProfilesPage() {
             Want to see everyone in the directory?
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
-            Browse the full community roster for inspiration—or jump straight in
+            Browse the full community roster for inspiration or jump straight in
             and put your own projects on the map.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              href={ROUTES.allProfiles}
+            <button
+              type="button"
+              onClick={() => router.push(ROUTES.allProfiles)}
               className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-400 px-8 py-4 text-sm font-extrabold text-slate-950 shadow-lg shadow-fuchsia-500/20 transition-transform hover:scale-105 active:scale-95"
             >
               Checkout Profiles
-            </Link>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleVisitYourProfile}
+              disabled={checkingSession || navigatingProfile}
+              className="inline-flex items-center justify-center rounded-xl border border-cyan-400/50 bg-slate-900/90 px-8 py-4 text-sm font-extrabold text-cyan-200 shadow-lg shadow-cyan-500/10 transition-all hover:scale-105 hover:border-cyan-300 hover:bg-slate-800 active:scale-95 disabled:opacity-60"
+            >
+              {navigatingProfile
+                ? "Redirecting..."
+                : "Visit Your Profile"}
+            </button>
           </div>
         </section>
       </main>
