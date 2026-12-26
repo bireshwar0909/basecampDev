@@ -775,43 +775,43 @@ function PublicProfileViewContent() {
 
             {/* 5. FEEDBACK TAB */}
             {activeTab === "feedback" && (
-              <section className="space-y-6">
+              <section className="space-y-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-2xl font-bold text-white">Feedback</h2>
                   <span className="font-mono text-xs text-slate-400">
                     {feedbacks.length} shared
                   </span>
                 </div>
-
-                <div className="min-h-[140px] rounded-3xl border border-slate-800/80 bg-[#050811]/60 p-6 backdrop-blur-xl">
+{/* Bouncing Feedback Cards (no black wrapper box) */}
+                <div className="min-h-[110px] py-2">
                   {feedbacks.length === 0 ? (
-                    <div className="flex min-h-[92px] items-center justify-center text-center">
+                    <div className="flex min-h-[84px] items-center justify-center text-center">
                       <p className="text-sm text-slate-500">
                         No feedback shared yet. Be the first to drop a note below!
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="flex flex-wrap items-start gap-4">
                       {feedbacks.map((fb, idx) => (
                         <div
                           key={fb._id || fb.id || idx}
-                          className="pp-bounce rounded-2xl border border-cyan-400/20 bg-slate-900/85 p-5 shadow-lg shadow-black/40"
+                          className="pp-bounce w-fit max-w-md rounded-2xl border border-cyan-400/25 bg-slate-900/85 px-5 py-3.5 shadow-lg shadow-black/40 backdrop-blur-xl"
                           style={{
                             animationDelay: `${(idx % 5) * 0.25}s`,
                             animationDuration: `${2.4 + (idx % 3) * 0.4}s`,
                           }}
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-4">
                             <span className="text-sm font-bold text-cyan-200">
                               {fb.isAnonymous ? "Anonymous" : fb.senderName}
                             </span>
                             {fb.createdAt && (
-                              <span className="font-mono text-[10px] text-slate-500">
+                              <span className="shrink-0 font-mono text-[11px] text-slate-500">
                                 {formatDate(fb.createdAt)}
                               </span>
                             )}
                           </div>
-                          <p className="mt-2 text-sm leading-relaxed text-slate-200">
+                          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-200">
                             {fb.message}
                           </p>
                         </div>
@@ -819,15 +819,15 @@ function PublicProfileViewContent() {
                     </div>
                   )}
                 </div>
-
+                {/* Compact Feedback Form */}
                 <form
                   onSubmit={handleFeedbackSubmit}
-                  className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900/85 p-6 backdrop-blur-xl sm:p-8"
+                  className="mx-auto w-full max-w-md space-y-3 rounded-2xl border border-slate-800 bg-slate-900/85 p-5 backdrop-blur-xl sm:p-6"
                 >
                   <div>
                     <label
                       htmlFor="senderName"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-300"
                     >
                       Your Name (optional)
                     </label>
@@ -837,31 +837,31 @@ function PublicProfileViewContent() {
                       value={senderName}
                       onChange={(e) => setSenderName(e.target.value)}
                       placeholder="Leave blank to post anonymously"
-                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400"
+                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400 sm:text-sm"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="feedbackMessage"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-300"
                     >
                       Message <span className="text-cyan-400">*</span>
                     </label>
                     <textarea
                       id="feedbackMessage"
-                      rows={3}
+                      rows={2}
                       required
                       value={feedbackMessage}
                       onChange={(e) => setFeedbackMessage(e.target.value)}
                       placeholder={`Share feedback for @${profile?.username || username}...`}
-                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400"
+                      className="w-full rounded-xl border border-slate-700/80 bg-[#050811] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-400 sm:text-sm"
                     />
                   </div>
 
                   {feedbackStatus && (
                     <div
-                      className={`rounded-xl border px-4 py-2.5 text-xs ${
+                      className={`rounded-xl border px-3 py-2 text-xs ${
                         feedbackStatus.type === "success"
                           ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
                           : "border-rose-500/30 bg-rose-500/10 text-rose-200"
@@ -875,7 +875,7 @@ function PublicProfileViewContent() {
                     <button
                       type="submit"
                       disabled={submittingFeedback}
-                      className="rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-6 py-2.5 text-sm font-bold text-slate-950 transition-transform hover:scale-[1.02] disabled:opacity-60"
+                      className="rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 px-4 py-2 text-xs font-bold text-slate-950 transition-transform hover:scale-[1.02] disabled:opacity-60 sm:text-sm"
                     >
                       {submittingFeedback ? "Posting..." : "Post Feedback"}
                     </button>
